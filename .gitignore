@@ -1,0 +1,5 @@
+/config/config.php
+/uploads/donate/qr_*
+/runtime/
+*.log
+.DS_Store
