@@ -74,12 +74,8 @@ class MailService
                 return false;
             }
 
-            $email = (string)($order['email'] ?? '');
-            if ($email === '') {
-                // 兜底：从用户表取邮箱
-                $user = \App\Models\User::find((int)$order['user_id']);
-                $email = (string)($user['email'] ?? '');
-            }
+            $user = \App\Models\User::find((int)$order['user_id']);
+            $email = (string)($user['email'] ?? '');
             if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
                 self::$lastError = '订单收件邮箱无效';
                 return false;

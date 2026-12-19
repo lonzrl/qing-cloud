@@ -744,3 +744,8 @@
     .donate-qr-grid { gap: 12px; }
     .donate-qr-box { width: 100%; }
 }
+
+/* CUS / 后台用户管理 1.0 */
+.ops-details{display:inline-block;margin-top:6px}
+.ops-form{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ops-form input{padding:6px 8px;border:1px solid #d9dde5;border-radius:6px;font-size:12px;width:130px}
