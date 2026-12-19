@@ -3,41 +3,29 @@
 namespace App\Controllers;
 
 use App\Auth;
+use App\Cus\CusClient;
 use App\Mail\MailService;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
-use App\Payment\AlipayGateway;
-use App\Payment\YiPayGateway;
 
 /**
- * 订单：下单 / 支付 / 查看
+ * 订单：下单 / 支付（CUS 积分）/ 查看
  */
 class OrderController extends BaseController
 {
     /**
-     * 当前可用的在线支付通道白名单
-     * 官方支付宝（qr/page）+ 已启用的易支付子通道（yipay_alipay / ...）
-     * 全部未配置时回落官方两模式（支付页会给出未配置提示，演示模式仍可用）
+     * 当前可用的支付通道：CUS 积分支付 + 捐赠扫码（可选）
      *
      * @return string[]
      */
     private function allowedChannels(): array
     {
-        $allowed = [];
-        // 捐赠支付（1.7.9）：就绪时排在首位，下单页与回落逻辑均默认选中
+        $allowed = ['points'];
         if (Setting::donateReady()) {
             $allowed[] = 'donate';
         }
-        if (Setting::alipayConfigured()) {
-            $allowed = array_merge($allowed, ['qr', 'page']);
-        }
-        if (Setting::yipayEnabled()) {
-            foreach (Setting::yipayChannels() as $t) {
-                $allowed[] = YiPayGateway::makeChannel($t);
-            }
-        }
-        return $allowed ?: ['qr', 'page'];
+        return $allowed;
     }
 
     /** 下单 */
@@ -47,7 +35,7 @@ class OrderController extends BaseController
         $this->requirePost();
 
         $productId = (int)input('product_id');
-        $channel   = input('pay_channel', 'qr');
+        $channel   = input('pay_channel', 'points');
         $allowed   = $this->allowedChannels();
         if (!in_array($channel, $allowed, true)) {
             $channel = $allowed[0];
@@ -90,7 +78,7 @@ class OrderController extends BaseController
         redirect(url('order/pay', ['id' => $order['id']]));
     }
 
-    /** 支付页：发起支付宝下单 */
+    /** 支付页：CUS 积分支付 / 捐赠扫码 */
     public function pay(): void
     {
         order_auto_close(); // 用户回到支付页时清理超时订单
@@ -108,7 +96,6 @@ class OrderController extends BaseController
             redirect(url('order/detail', ['id' => $id]));
         }
 
-        // 纯余额 / 0 元免费订单不应停留在待支付状态；若出现，按已结算处理
         if (in_array((string)$order['pay_channel'], ['balance', 'free'], true)) {
             redirect(url('order/detail', ['id' => $id]));
         }
@@ -120,9 +107,8 @@ class OrderController extends BaseController
         }
 
         $allowed = $this->allowedChannels();
-        $channel = $order['pay_channel'] ?: 'qr';
+        $channel = (string)$order['pay_channel'];
         if (!in_array($channel, $allowed, true)) {
-            // 订单通道已不可用（如后台停用易支付），回落到首个可用通道
             $channel = $allowed[0];
             \App\Database::instance()->update('ly_orders', ['pay_channel' => $channel], 'id=?', [$id]);
         }
@@ -134,17 +120,12 @@ class OrderController extends BaseController
             }
         }
 
-        // ---------- 捐赠支付通道（1.7.9）：无网关回调，展示收款码 + 人工核验 ----------
+        // ---------- 捐赠扫码：无回调，展示收款码 + 人工核验 ----------
         if ($channel === 'donate') {
             $this->view('home/pay', [
                 'order'          => $order,
                 'channel'        => 'donate',
-                'qrCode'         => '',
-                'payJump'        => '',
                 'error'          => '',
-                'configured'     => true,
-                'alipayReady'    => Setting::alipayConfigured(),
-                'yipayChannels'  => Setting::yipayEnabled() ? Setting::yipayChannels() : [],
                 'demoEnabled'    => Setting::demoPayEnabled(),
                 'donateQrAli'    => Setting::donateQr('ali'),
                 'donateQrWechat' => Setting::donateQr('wechat'),
@@ -154,109 +135,34 @@ class OrderController extends BaseController
             return;
         }
 
-        // ---------- 易支付通道 ----------
-        if (YiPayGateway::isChannel($channel)) {
-            $yipayType = YiPayGateway::typeOfChannel($channel);
-            if (!Setting::yipayEnabled() || !in_array($yipayType, Setting::yipayChannels(), true)) {
-                $this->view('home/pay', [
-                    'order'   => $order,
-                    'channel' => $channel,
-                    'qrCode'  => '',
-                    'payJump' => '',
-                    'error'   => '易支付通道未启用或未配置，请联系管理员。',
-                    'configured' => false,
-                    'alipayReady' => Setting::alipayConfigured(),
-                    'yipayChannels' => [],
-                    'demoEnabled' => Setting::demoPayEnabled(),
-                    'title'   => '订单支付 - ' . Setting::get('site_name'),
-                ]);
-                return;
-            }
+        // ---------- CUS 积分支付 ----------
+        $pointsRequired = CusClient::pointsForAmount($payAmount);
+        $pointsBalance  = null;
+        $error          = '';
+        $token          = Auth::cusToken();
 
-            $notifyUrl = Setting::get('yipay_notify_url') ?: base_url('index.php?r=pay/yinotify');
-            $returnUrl = Setting::get('yipay_return_url') ?: base_url('index.php?r=pay/yireturn');
-            $error  = '';
-            $qrCode = '';
-            $payJump = '';
-
-            try {
-                $gw = new YiPayGateway();
-                if (Setting::get('yipay_mode', 'jump') === 'api') {
-                    // API 模式：站内取码展示 + 轮询查单
-                    $r = $gw->mapiPay($order['order_no'], $order['product_name'], $payAmount, $yipayType, $notifyUrl, $returnUrl);
-                    $qrCode  = (string)($r['qrcode'] ?? '');
-                    $payJump = (string)($r['payurl'] ?? '');
-                } else {
-                    // 跳转模式：直接跳易支付收银台
-                    redirect($gw->submitUrl($order['order_no'], $order['product_name'], $payAmount, $yipayType, $notifyUrl, $returnUrl));
-                }
-            } catch (\Throwable $e) {
-                $error = $e->getMessage();
-                log_write('yipay_error', '易支付发起支付失败：' . $e->getMessage(), ['order_no' => $order['order_no']]);
-            }
-
-            $this->view('home/pay', [
-                'order'   => $order,
-                'channel' => $channel,
-                'qrCode'  => $qrCode,
-                'payJump' => $payJump,
-                'error'   => $error,
-                'configured' => true,
-                'alipayReady' => Setting::alipayConfigured(),
-                'yipayChannels' => Setting::yipayChannels(),
-                'demoEnabled' => Setting::demoPayEnabled(),
-                'title'   => '订单支付 - ' . Setting::get('site_name'),
-            ]);
-            return;
-        }
-
-        // ---------- 官方支付宝通道 ----------
-        $notifyUrl = Setting::get('alipay_notify_url') ?: base_url('index.php?r=pay/notify');
-        $returnUrl = Setting::get('alipay_return_url') ?: base_url('index.php?r=pay/return');
-
-        $error = '';
-        $qrCode = '';
-        $configured = Setting::alipayConfigured();
-
-        if ($configured) {
-            try {
-                $gw = new AlipayGateway();
-                if ($channel === 'qr') {
-                    $r = $gw->precreate(
-                        $order['order_no'],
-                        $order['product_name'],
-                        $payAmount,
-                        $notifyUrl
-                    );
-                    $qrCode = $r['qr_code'];
-                } else {
-                    redirect($gw->pagePayUrl(
-                        $order['order_no'],
-                        $order['product_name'],
-                        $payAmount,
-                        $notifyUrl,
-                        $returnUrl
-                    ));
-                }
-            } catch (\Throwable $e) {
-                $error = $e->getMessage();
-                log_write('alipay_error', '发起支付失败：' . $e->getMessage(), ['order_no' => $order['order_no']]);
-            }
+        if (!CusClient::pointsReady()) {
+            $error = '站点尚未开通 CUS 积分支付，请联系管理员完成「系统设置 → CUS 用户系统 → 积分支付」配置。';
+        } elseif ($token === '') {
+            $error = 'CUS 登录授权已过期，请退出登录后重新授权，再回来支付。';
         } else {
-            $error = '站点尚未配置支付宝接口，请联系管理员。若为演示环境，可使用下方「模拟支付」完成流程。';
+            try {
+                $pointsBalance = CusClient::readPoints($token);
+            } catch (\Throwable $e) {
+                $error = '积分查询失败：' . $e->getMessage();
+            }
         }
 
         $this->view('home/pay', [
-            'order'      => $order,
-            'channel'    => $channel,
-            'qrCode'     => $qrCode,
-            'payJump'    => '',
-            'error'      => $error,
-            'configured' => $configured,
-            'alipayReady' => $configured,
-            'yipayChannels' => Setting::yipayEnabled() ? Setting::yipayChannels() : [],
-            'demoEnabled' => Setting::demoPayEnabled(),
-            'title'      => '订单支付 - ' . Setting::get('site_name'),
+            'order'          => $order,
+            'channel'        => 'points',
+            'pointsRequired' => $pointsRequired,
+            'pointsBalance'  => $pointsBalance,
+            'pointsPerYuan'  => CusClient::pointsPerYuan(),
+            'pointsReady'    => CusClient::pointsReady(),
+            'error'          => $error,
+            'demoEnabled'    => Setting::demoPayEnabled(),
+            'title'          => '订单支付 - ' . Setting::get('site_name'),
         ]);
     }
 
@@ -292,7 +198,7 @@ class OrderController extends BaseController
         redirect(url('order/detail', ['id' => $id]));
     }
 
-    /** 支付状态轮询（当面付扫码用） */
+    /** 支付状态查询（积分支付为同步扣减，这里只返回本地状态） */
     public function queryStatus(): void
     {
         Auth::requireUser();
@@ -303,53 +209,6 @@ class OrderController extends BaseController
             $this->jsonError('订单不存在', 404);
         }
 
-        // 本地状态已发货
-        if ((int)$order['status'] >= Order::STATUS_PAID) {
-            $this->jsonOk(['status' => (int)$order['status'], 'delivered' => true]);
-        }
-
-        // 主动向支付网关查询一次（异步通知可能延迟）
-        if ($order['trade_no'] === '') {
-            if (YiPayGateway::isChannel((string)$order['pay_channel'])) {
-                // 易支付通道：查 api.php
-                if (Setting::yipayEnabled()) {
-                    try {
-                        $gw = new YiPayGateway();
-                        $r = $gw->queryOrder($order['order_no']);
-                        if (YiPayGateway::querySaysPaid($r)) {
-                            $apiMoney = (string)($r['money'] ?? '0');
-                            if (bccomp(money($order['pay_amount']), money($apiMoney), 2) === 0) {
-                                Order::markPaid((int)$order['id'], (string)($r['trade_no'] ?? ''), json_encode($r, JSON_UNESCAPED_UNICODE));
-                                $order = Order::find((int)$order['id']);
-                                log_write('yipay_query_paid', '轮询发现易支付订单已支付：' . $order['order_no']);
-                            } else {
-                                log_write('yipay_query_amount_mismatch', '易支付查单金额不一致：' . $order['order_no'], [
-                                    'expect' => money($order['pay_amount']),
-                                    'actual' => money($apiMoney),
-                                ]);
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                        // 忽略查询异常（部分平台不支持 api.php），继续返回待支付
-                    }
-                }
-            } elseif (Setting::alipayConfigured()) {
-                try {
-                    $gw = new AlipayGateway();
-                    $r = $gw->query($order['order_no']);
-                    $tradeStatus = $r['trade_status'] ?? '';
-                    if (in_array($tradeStatus, ['TRADE_SUCCESS', 'TRADE_FINISHED'], true)) {
-                        Order::markPaid((int)$order['id'], $r['trade_no'] ?? '', json_encode($r, JSON_UNESCAPED_UNICODE));
-                        $order = Order::find((int)$order['id']);
-                        log_write('alipay_query_paid', '轮询发现已支付：' . $order['order_no']);
-                    }
-                } catch (\Throwable $e) {
-                    // 忽略查询异常，继续返回待支付
-                }
-            }
-        }
-
-        $order = Order::find((int)$order['id']);
         $this->jsonOk([
             'status'    => (int)$order['status'],
             'delivered' => (int)$order['status'] >= Order::STATUS_DELIVERED,

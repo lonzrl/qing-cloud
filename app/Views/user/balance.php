@@ -16,21 +16,82 @@ $typeMap = [
     'checkin' => ['每日签到',   'in'],
 ];
 $checkin    = $checkin ?? ['enabled' => false, 'checked' => false, 'reward' => '0.00', 'streak' => 0, 'days' => 0, 'total' => '0.00'];
+$profileUser  = $profileUser ?? $__auth_user;
+$profileReady = $profileReady ?? false;
+$profileError = $profileError ?? '';
+$cusPoints    = $cusPoints ?? null;
+$cusHome      = $cusHome ?? 'https://cus.lonzrl.top';
 $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
 ?>
 <div class="wrap breadcrumb">
     <a href="<?= url('home/index') ?>">首页</a><span>/</span>
-    <a href="<?= url('order/list') ?>">我的订单</a><span>/</span><em>我的余额</em>
+    <a href="<?= url('order/list') ?>">我的订单</a><span>/</span><em>个人中心</em>
 </div>
 
 <div class="wrap balance-page">
+
+    <!-- 个人资料（CUS 统一用户系统） -->
+    <div class="bal-card profile-card">
+        <div class="profile-main">
+            <div class="profile-avatar">
+                <?php if (!empty($profileUser['avatar'])): ?>
+                    <img src="<?= e($profileUser['avatar']) ?>" alt="头像" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+                    <span class="avatar-fallback" style="display:none"><?= e(mb_substr(\App\Models\User::displayName($profileUser), 0, 1)) ?></span>
+                <?php else: ?>
+                    <span class="avatar-fallback"><?= e(mb_substr(\App\Models\User::displayName($profileUser), 0, 1)) ?></span>
+                <?php endif; ?>
+            </div>
+            <div class="profile-info">
+                <h2><?= e(\App\Models\User::displayName($profileUser)) ?></h2>
+                <p class="profile-uid">
+                    UID：<span class="mono" id="cusUid"><?= e($profileUser['cus_uid'] ?? '') ?></span>
+                    <?php if (!empty($profileUser['cus_uid'])): ?>
+                        <button type="button" class="btn btn-sm btn-ghost" id="copyUid">复制</button>
+                    <?php endif; ?>
+                </p>
+                <p class="profile-meta">
+                    CUS 积分：<b><?= $cusPoints === null ? '—' : (int)$cusPoints ?></b>
+                    <a href="<?= e($cusHome) ?>" target="_blank" rel="noopener">前往 CUS 获取积分 →</a>
+                </p>
+                <p class="profile-wallet">本站余额：<b>¥<?= money($balance) ?></b></p>
+            </div>
+        </div>
+
+        <?php if ($profileError !== ''): ?>
+            <div class="flash flash-warning" style="margin:0 0 14px"><?= e($profileError) ?></div>
+        <?php endif; ?>
+
+        <div class="profile-forms">
+            <form method="post" action="<?= url('user/profile') ?>" class="profile-form">
+                <?= \App\Auth::csrfField() ?>
+                <label>昵称</label>
+                <div class="profile-form-row">
+                    <input type="text" name="nickname" maxlength="20" required
+                           value="<?= e($profileUser['nickname'] ?? '') ?>"
+                           placeholder="1 ~ 20 个字符" <?= $profileReady ? '' : 'disabled' ?>>
+                    <button class="btn btn-primary" type="submit" <?= $profileReady ? '' : 'disabled' ?>>保存昵称</button>
+                </div>
+                <small>昵称同步到 CUS 统一账号，全站通用。</small>
+            </form>
+
+            <form method="post" action="<?= url('user/avatar') ?>" enctype="multipart/form-data" class="profile-form">
+                <?= \App\Auth::csrfField() ?>
+                <label>头像</label>
+                <div class="profile-form-row">
+                    <input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" required <?= $profileReady ? '' : 'disabled' ?>>
+                    <button class="btn btn-primary" type="submit" <?= $profileReady ? '' : 'disabled' ?>>上传头像</button>
+                </div>
+                <small>JPG / PNG / WebP，≤5MB；CUS 会自动裁剪为 512×512。</small>
+            </form>
+        </div>
+    </div>
 
     <!-- 余额总览 -->
     <div class="bal-hero">
         <div class="bal-hero-main">
             <span class="bal-label">账户可用余额</span>
             <div class="bal-amount"><i>¥</i><?= money($balance) ?></div>
-            <p class="bal-tip">余额可用于下单时抵扣订单金额，全额抵扣时无需支付宝、即时自动发货。</p>
+            <p class="bal-tip">余额可用于下单时抵扣订单金额，全额抵扣时无需积分支付、即时自动发货。</p>
         </div>
         <div class="bal-hero-stats">
             <div class="bh-stat">
@@ -297,3 +358,43 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
 })();
 </script>
 <?php endif; ?>
+
+<style>
+.profile-card{padding:22px}
+.profile-main{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.profile-avatar{width:84px;height:84px;border-radius:50%;overflow:hidden;flex:0 0 84px;background:#eef4ff;display:flex;align-items:center;justify-content:center}
+.profile-avatar img{width:100%;height:100%;object-fit:cover}
+.avatar-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:30px;font-weight:700;color:#1668dc}
+.profile-info h2{margin:0 0 8px;font-size:20px}
+.profile-uid{margin:0 0 8px;color:#4e5969;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.profile-meta{margin:0 0 6px;color:#86909c;font-size:13px}
+.profile-meta a{color:#1668dc;margin-left:8px}
+.profile-wallet{margin:0;color:#4e5969;font-size:13px}
+.profile-forms{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px;padding-top:18px;border-top:1px dashed #e5e6eb}
+.profile-form label{display:block;font-size:13px;color:#4e5969;margin-bottom:8px}
+.profile-form-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.profile-form-row input[type=text],.profile-form-row input[type=file]{flex:1;min-width:160px;padding:8px 10px;border:1px solid #d9dde5;border-radius:8px;font-size:13px}
+.profile-form small{display:block;color:#86909c;font-size:12px;margin-top:6px}
+@media(max-width:760px){.profile-forms{grid-template-columns:1fr}}
+</style>
+<script>
+(function () {
+    var btn = document.getElementById('copyUid');
+    var el  = document.getElementById('cusUid');
+    if (!btn || !el) return;
+    btn.addEventListener('click', function () {
+        var text = el.textContent.trim();
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(text).then(function () { btn.textContent = '已复制'; });
+        } else {
+            var r = document.createRange();
+            r.selectNodeContents(el);
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            document.execCommand('copy');
+            btn.textContent = '已复制';
+        }
+    });
+})();
+</script>

@@ -62,76 +62,13 @@ class Setting
         return self::$cache;
     }
 
-    /** 读取支付宝配置数组 */
-    public static function alipay(): array
-    {
-        return [
-            'mode'        => self::get('alipay_mode', 'qr'),
-            'app_id'      => self::get('alipay_app_id', ''),
-            'private_key' => self::get('alipay_private_key', ''),
-            'public_key'  => self::get('alipay_public_key', ''),
-            'gateway'     => self::get('alipay_gateway', 'sandbox'),
-            'notify_url'  => self::get('alipay_notify_url', ''),
-            'return_url'  => self::get('alipay_return_url', ''),
-        ];
-    }
-
-    /** 支付宝是否已配置完成 */
-    public static function alipayConfigured(): bool
-    {
-        $c = self::alipay();
-        return $c['app_id'] !== '' && $c['private_key'] !== '' && $c['public_key'] !== '';
-    }
-
+    /** 演示支付开关（仅测试用，生产环境建议关闭） */
     public static function demoPayEnabled(): bool
     {
         return (string)self::get('demo_pay_enabled', '1') === '1';
     }
 
-    // ==================== 易支付配置 ====================
-
-    /** 读取易支付配置数组 */
-    public static function yipay(): array
-    {
-        return [
-            'switch'     => (string)self::get('yipay_switch', '0') === '1',
-            'api_url'    => (string)self::get('yipay_api_url', ''),
-            'pid'        => (string)self::get('yipay_pid', ''),
-            'key'        => (string)self::get('yipay_key', ''),
-            'mode'       => self::get('yipay_mode', 'jump') === 'api' ? 'api' : 'jump',
-            'channels'   => self::yipayChannels(),
-            'notify_url' => self::get('yipay_notify_url', ''),
-            'return_url' => self::get('yipay_return_url', ''),
-        ];
-    }
-
-    /** 已启用的易支付子通道列表（'alipay' / 'wxpay' / 'qqpay'） */
-    public static function yipayChannels(): array
-    {
-        $raw = (string)self::get('yipay_channels', 'alipay,wxpay');
-        $all = ['alipay', 'wxpay', 'qqpay'];
-        $out = [];
-        foreach (explode(',', $raw) as $c) {
-            $c = strtolower(trim($c));
-            if (in_array($c, $all, true) && !in_array($c, $out, true)) {
-                $out[] = $c;
-            }
-        }
-        return $out;
-    }
-
-    /** 易支付是否可用（开关打开 + 接口地址/PID/KEY 齐全 + 至少启用一个子通道） */
-    public static function yipayEnabled(): bool
-    {
-        $c = self::yipay();
-        return $c['switch']
-            && trim($c['api_url']) !== ''
-            && trim($c['pid']) !== ''
-            && trim($c['key']) !== ''
-            && $c['channels'] !== [];
-    }
-
-    // ==================== 捐赠支付（1.7.9） ====================
+    // ==================== 捐赠支付 ====================
 
     /** 捐赠支付开关（后台「系统设置 → 捐赠收款码」控制） */
     public static function donateEnabled(): bool

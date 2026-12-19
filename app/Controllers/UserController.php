@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Auth;
+use App\Cus\CusClient;
 use App\Models\BalanceLog;
 use App\Models\Checkin;
 use App\Models\Order;
@@ -50,6 +51,35 @@ class UserController extends BaseController
         $logPage  = BalanceLog::forUser($userId, $page, self::LOG_PER_PAGE);
         $stats    = BalanceLog::statsForUser($userId);
 
+        // 刷新 CUS 资料（头像签名 7 天过期，进入个人中心时续期）
+        $token         = Auth::cusToken();
+        $profileReady  = false;
+        $cusPoints     = null;
+        $profileError  = '';
+        if ($token !== '') {
+            try {
+                $info = CusClient::userInfo($token);
+                if (!empty($info['uid'])) {
+                    User::upsertFromCus($info);
+                    Auth::flushUserCache();
+                    $user        = User::find($userId) ?: $user;
+                    $profileReady = true;
+                }
+            } catch (\Throwable $e) {
+                $profileError = 'CUS 资料同步失败：' . $e->getMessage();
+            }
+
+            try {
+                $cusPoints = CusClient::readPoints($token);
+            } catch (\Throwable $e) {
+                if ($profileError === '') {
+                    $profileError = '积分读取失败：' . $e->getMessage();
+                }
+            }
+        } else {
+            $profileError = 'CUS 登录授权已过期，请退出登录后重新授权，才能修改头像与昵称。';
+        }
+
         $this->view('user/balance', [
             'balance'      => $balance,
             'logs'         => $logPage['rows'],
@@ -61,8 +91,95 @@ class UserController extends BaseController
             'minRedeem'    => Setting::redeemMinAmount(),
             'maxRedeem'    => Setting::redeemMaxAmount(),
             'checkin'      => Checkin::info($userId),
-            'title'        => '我的余额 - ' . Setting::get('site_name'),
+            'profileUser'  => $user,
+            'profileReady' => $profileReady,
+            'profileError' => $profileError,
+            'cusPoints'    => $cusPoints,
+            'cusHome'      => CusClient::config()['base'],
+            'title'        => '个人中心 - ' . Setting::get('site_name'),
         ]);
+    }
+
+    /** 修改昵称（CUS user:write） */
+    public function updateProfile(): void
+    {
+        Auth::requireUser();
+        $this->requirePost();
+
+        $nickname = trim((string)input('nickname'));
+        $len = mb_strlen($nickname);
+        if ($len < 1 || $len > 20) {
+            flash_set('danger', '昵称长度需为 1 ~ 20 个字符');
+            redirect(url('user/balance'));
+        }
+
+        $token = Auth::cusToken();
+        if ($token === '') {
+            flash_set('danger', 'CUS 登录授权已过期，请退出登录后重新授权');
+            redirect(url('user/balance'));
+        }
+
+        try {
+            $info = CusClient::updateNickname($token, $nickname);
+            $newName = trim((string)($info['nickname'] ?? $nickname));
+            \App\Database::instance()->update('ly_users', ['nickname' => $newName], 'id=?', [Auth::userId()]);
+            Auth::flushUserCache();
+            log_write('user_profile_update', '修改昵称：' . $newName, ['user_id' => Auth::userId()]);
+            flash_set('success', '昵称已更新');
+        } catch (\Throwable $e) {
+            flash_set('danger', '昵称修改失败：' . $e->getMessage());
+        }
+        redirect(url('user/balance'));
+    }
+
+    /** 上传头像（CUS user:write） */
+    public function updateAvatar(): void
+    {
+        Auth::requireUser();
+        $this->requirePost();
+
+        $token = Auth::cusToken();
+        if ($token === '') {
+            flash_set('danger', 'CUS 登录授权已过期，请退出登录后重新授权');
+            redirect(url('user/balance'));
+        }
+
+        if (empty($_FILES['avatar']) || !is_array($_FILES['avatar'])) {
+            flash_set('danger', '请选择要上传的头像图片');
+            redirect(url('user/balance'));
+        }
+
+        $f = $_FILES['avatar'];
+        if ((int)$f['error'] !== UPLOAD_ERR_OK) {
+            flash_set('danger', '头像上传失败（错误码 ' . (int)$f['error'] . '），请重试');
+            redirect(url('user/balance'));
+        }
+        if ((int)$f['size'] <= 0 || (int)$f['size'] > 5 * 1024 * 1024) {
+            flash_set('danger', '头像大小需在 5MB 以内');
+            redirect(url('user/balance'));
+        }
+
+        $info = @getimagesize($f['tmp_name']);
+        $mime = is_array($info) ? (string)($info['mime'] ?? '') : '';
+        $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        if (!isset($allowed[$mime])) {
+            flash_set('danger', '头像仅支持 JPG / PNG / WebP 图片');
+            redirect(url('user/balance'));
+        }
+
+        try {
+            $r = CusClient::uploadAvatar($token, $f['tmp_name'], 'avatar.' . $allowed[$mime], $mime);
+            $avatar = (string)($r['avatar_url'] ?? '');
+            if ($avatar !== '') {
+                \App\Database::instance()->update('ly_users', ['avatar' => mb_substr($avatar, 0, 500)], 'id=?', [Auth::userId()]);
+                Auth::flushUserCache();
+            }
+            log_write('user_avatar_update', '更新头像', ['user_id' => Auth::userId()]);
+            flash_set('success', '头像已更新');
+        } catch (\Throwable $e) {
+            flash_set('danger', '头像上传失败：' . $e->getMessage());
+        }
+        redirect(url('user/balance'));
     }
 
     /**

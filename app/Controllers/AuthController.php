@@ -82,9 +82,10 @@ class AuthController extends BaseController
         }
 
         try {
-            $token = CusClient::exchangeCode($code);
-            $info  = CusClient::userInfo($token);
-            $uid   = User::upsertFromCus($info);
+            $tokenData = CusClient::exchangeCode($code);
+            $token     = $tokenData['access_token'];
+            $info      = CusClient::userInfo($token);
+            $uid       = User::upsertFromCus($info);
         } catch (\Throwable $e) {
             log_write('cus_login_failed', 'CUS 登录失败：' . $e->getMessage());
             $this->renderLoginError('登录失败：' . $e->getMessage());
@@ -99,6 +100,7 @@ class AuthController extends BaseController
         }
 
         Auth::loginUser($uid);
+        Auth::setCusToken($token, (int)$tokenData['expires_in']);
         User::updateLastLogin($uid);
         log_write('user_login', '用户通过 CUS 登录：' . User::displayName($user), [
             'uid'     => $uid,

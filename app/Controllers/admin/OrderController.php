@@ -217,14 +217,14 @@ class OrderController extends BaseController
         header('Content-Disposition: attachment; filename="orders_' . date('YmdHis') . '.csv"');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF"); // BOM，防 Excel 乱码
-        fputcsv($out, ['订单号', '用户邮箱', '商品', '金额', '支付方式', '支付宝交易号', '状态', '下单时间', '支付时间']);
+        fputcsv($out, ['订单号', '用户邮箱', '商品', '金额', '支付方式', '支付流水号', '状态', '下单时间', '支付时间']);
         foreach ($rows as $r) {
             fputcsv($out, [
                 $r['order_no'],
                 $r['user_email'] ?? '',
                 $r['product_name'],
                 money($r['amount']),
-                $r['pay_channel'] === 'qr' ? '当面付' : '电脑网站',
+                pay_channel_text_short((string)$r['pay_channel']),
                 $r['trade_no'],
                 status_text((int)$r['status']),
                 $r['created_at'],

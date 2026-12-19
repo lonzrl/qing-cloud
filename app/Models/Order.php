@@ -51,7 +51,7 @@ class Order
      *   amount（订单总额）
      *     = coupon_discount（优惠券减免）
      *     + balance_paid（余额抵扣）
-     *     + pay_amount（需支付宝实付）
+     *     + pay_amount（需积分/在线支付）
      *
      * 抵扣顺序：先券后余额 —— 券以「订单总额」为基数试算，
      * 余额再以「券后应付」为基数抵扣，避免券把余额的抵扣空间算错。
@@ -169,7 +169,7 @@ class Order
                 throw new \RuntimeException('订单金额计算异常，请重试');
             }
 
-            // 纯余额支付：下单即直接扣款发货，不走支付宝
+            // 纯余额支付：下单即直接扣款发货
             $pureBalance = $payAmount === '0.00' && bccomp($balancePaid, '0', BalanceLog::SCALE) > 0;
             // 0 元订单（1.7.10）：商品原价 0 元或券后恰好 0 元且无余额抵扣，
             // 免支付直接发货，通道记为 free（与 balance 同走 settle 结算路径但不扣余额）
@@ -236,7 +236,7 @@ class Order
 
     /**
      * 纯余额 / 0 元免费订单的支付结算（在 createWithStock 事务内调用）
-     * 标记已支付并自动发货，与支付宝回调 markPaid() 的落库结果保持一致；
+     * 标记已支付并自动发货（积分支付 / 演示支付共用）；
      * $tradePrefix 用于区分流水来源：BAL=余额单、FREE-=0 元免费单
      */
     private static function settleBalanceOrder(Database $db, int $orderId, string $orderNo, string $balancePaid, string $tradePrefix = 'BAL'): void
@@ -303,7 +303,7 @@ class Order
         //
         // 关键：这里**不在事务内**发起 HTTP 调用。
         // 开通接口最长可能耗 15 秒，若在事务里等待，会长时间持有 orders 行锁
-        // 并拖慢支付回调（支付宝约 25s 即超时重试）。
+        // 并拖慢支付流程。
         // 因此本分支只做「标记开通中 + 返回」，真正开通由 reopenMnbtDelivery()
         // 在事务提交后执行（见 markPaid / settleBalanceOrder 的调用点）。
         if (Product::isMnbt($product)) {
@@ -854,7 +854,7 @@ class Order
                     $orderId,
                     '订单余额抵扣 ' . $order['order_no']
                 )) {
-                    // 余额已被并发消耗，拒绝发货，由回调返回 fail 让支付宝重试
+                    // 余额已被并发消耗，拒绝发货
                     throw new \RuntimeException('余额不足，无法完成抵扣');
                 }
                 log_write('balance_consume', '订单支付成功扣减余额 ' . $order['order_no'], [
@@ -921,7 +921,7 @@ class Order
             //
             // 关键：余额只在下述两种时机被真正扣减（二者互斥）
             //   1) 纯余额单：createWithStock 时即扣（pay_channel === 'balance'）
-            //   2) 部分抵扣单：支付宝支付成功、markPaid 时才扣（pay_channel === 'qr'/'page'）
+            //   2) 部分抵扣单：积分/捐赠支付成功、markPaid 时才扣（其余 pay_channel）
             //
             // 本方法只处理「仍为待支付」的订单，此时部分抵扣单尚未扣过余额，
             // 因此只对纯余额单退款；否则会对未扣款的订单凭空加钱。

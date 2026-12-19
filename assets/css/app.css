@@ -1875,3 +1875,6 @@ body, a, button, .btn, input, select, textarea { -webkit-tap-highlight-color: tr
     margin: 6px 0 0;
     font-size: 12.5px; color: #4f7d5f; line-height: 1.8;
 }
+
+/* 用户头像（CUS） */
+.user-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;margin-right:6px;vertical-align:middle;background:#eef4ff}

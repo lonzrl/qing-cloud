@@ -252,17 +252,14 @@ if (!function_exists('status_class')) {
 }
 
 if (!function_exists('pay_channel_text')) {
-    /** 支付通道显示名（含易支付子通道） */
+    /** 支付通道显示名 */
     function pay_channel_text(string $channel): string
     {
         switch ($channel) {
-            case 'qr':      return '支付宝当面付（扫码）';
-            case 'page':    return '支付宝电脑网站支付';
+            case 'points':  return 'CUS 积分支付';
             case 'balance': return '账户余额支付';
+            case 'donate':  return '捐赠扫码（人工核验）';
             case 'free':    return '免费领取（0 元）';
-        }
-        if (\App\Payment\YiPayGateway::isChannel($channel)) {
-            return \App\Payment\YiPayGateway::channelLabel($channel);
         }
         return $channel === '' ? '—' : $channel;
     }
@@ -272,13 +269,8 @@ if (!function_exists('pay_channel_text_short')) {
     /** 支付通道简称（表格用） */
     function pay_channel_text_short(string $channel): string
     {
-        if (\App\Payment\YiPayGateway::isChannel($channel)) {
-            $t = \App\Payment\YiPayGateway::typeOfChannel($channel);
-            return '易支付·' . (\App\Payment\YiPayGateway::CHANNEL_LABELS[$t] ?? $t);
-        }
         switch ($channel) {
-            case 'qr':      return '当面付';
-            case 'page':    return '网站支付';
+            case 'points':  return '积分';
             case 'balance': return '余额';
             case 'donate':  return '捐赠';
             case 'free':    return '免费';

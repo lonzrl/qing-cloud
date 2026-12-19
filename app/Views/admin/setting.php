@@ -2,25 +2,18 @@
 /**
  * 后台系统设置
  * @var array  $settings
- * @var bool   $alipayReady
- * @var bool   $yipayReady
+ * @var bool   $pointsReady
  * @var bool   $smtpReady
  * @var bool   $mnbtReady
  * @var bool   $donateReady
  * @var bool   $cusReady
  * @var string $cusCallback
- * @var string $suggestNotify
- * @var string $suggestReturn
- * @var string $yipaySuggestNotify
- * @var string $yipaySuggestReturn
  */
 $tab = (string)($_GET['tab'] ?? 'site');
 $tabs = [
     'site'    => '站点设置',
     'cus'     => 'CUS 用户系统',
     'checkin' => '签到设置',
-    'alipay'  => '支付宝',
-    'yipay'   => '易支付',
     'donate'  => '捐赠收款',
     'mail'    => '邮件服务',
     'mnbt'    => 'MNBT 对接',
@@ -83,11 +76,25 @@ $csrf = \App\Auth::csrfField();
             <input type="text" readonly value="<?= e($cusCallback) ?>" onclick="this.select()">
             <small>请把该地址完整登记到 CUS 的 OAuth 应用 redirect_uri 白名单（必须完全一致）。</small>
         </div></div>
+        <div class="form-row"><label>启用积分支付</label><div class="form-control radio-group">
+            <label class="radio"><input type="radio" name="cus_points_switch" value="1" <?= $s('cus_points_switch', '1') === '1' ? 'checked' : '' ?>><span>开启（下单可用 CUS 积分付款）</span></label>
+            <label class="radio"><input type="radio" name="cus_points_switch" value="0" <?= $s('cus_points_switch', '1') !== '1' ? 'checked' : '' ?>><span>关闭</span></label>
+        </div></div>
+        <div class="form-row"><label>积分兑换比例</label><div class="form-control">
+            <input type="text" name="cus_points_per_yuan" value="<?= e($s('cus_points_per_yuan', '100')) ?>" style="max-width:160px">
+            <small>多少积分抵扣 1 元，例如 100 表示 ¥1 = 100 积分；订单按金额向上取整扣积分。</small>
+        </div></div>
+        <div class="form-row"><label>管理 API Token</label><div class="form-control">
+            <input type="text" name="cus_admin_token" value="" placeholder="<?= $s('cus_admin_token') !== '' ? '已设置，留空不修改' : 'cus_xxxxxxxx（CUS 后台 API Token）' ?>">
+            <small>用于服务端扣减用户积分，需包含 <b>points:write</b>（建议同时包含 user:read、points:read）。与登录用的 client_secret 不同。</small>
+        </div></div>
         <div class="form-actions">
             <button class="btn btn-primary" type="submit">保存设置</button>
-            <button class="btn btn-ghost" type="button" id="btnTestCus">测试连接</button>
+            <button class="btn btn-ghost" type="button" id="btnTestCus">测试登录连接</button>
+            <button class="btn btn-ghost" type="button" id="btnTestCusPoints">测试积分接口</button>
         </div>
         <div class="test-result" id="cusTestResult"></div>
+        <div class="test-result" id="cusPointsTestResult"></div>
     </form>
 
     <?php elseif ($tab === 'checkin'): ?>
@@ -98,64 +105,6 @@ $csrf = \App\Auth::csrfField();
             <label class="radio"><input type="radio" name="checkin_enabled" value="0" <?= $s('checkin_enabled', '1') !== '1' ? 'checked' : '' ?>><span>关闭</span></label>
         </div></div>
         <div class="form-row"><label>单次签到奖励（元）</label><div class="form-control"><input type="text" name="checkin_reward" value="<?= e($s('checkin_reward', '0.10')) ?>"><small>奖励直接进入账户余额并写余额流水；建议 0.01 ~ 5.00。</small></div></div>
-        <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
-    </form>
-
-    <?php elseif ($tab === 'alipay'): ?>
-    <form method="post" action="<?= url('admin/setting/save') ?>" class="form-horizontal">
-        <?= $csrf ?><input type="hidden" name="group" value="alipay">
-        <div class="flash <?= $alipayReady ? 'flash-success' : 'flash-warning' ?>" style="margin:0 22px 16px;">
-            <?= $alipayReady ? '支付宝接口已配置。' : '支付宝接口未配置；可只使用易支付 / 捐赠通道。' ?>
-        </div>
-        <div class="form-row"><label>支付模式</label><div class="form-control radio-group">
-            <label class="radio"><input type="radio" name="alipay_mode" value="qr" <?= $s('alipay_mode', 'qr') !== 'page' ? 'checked' : '' ?>><span>当面付（扫码）</span></label>
-            <label class="radio"><input type="radio" name="alipay_mode" value="page" <?= $s('alipay_mode', 'qr') === 'page' ? 'checked' : '' ?>><span>电脑网站支付（跳转）</span></label>
-        </div></div>
-        <div class="form-row"><label>APPID</label><div class="form-control"><input type="text" name="alipay_app_id" value="<?= e($s('alipay_app_id')) ?>"></div></div>
-        <div class="form-row"><label>应用私钥</label><div class="form-control"><textarea name="alipay_private_key" rows="4" placeholder="留空不修改"><?= e($s('alipay_private_key')) ?></textarea></div></div>
-        <div class="form-row"><label>支付宝公钥</label><div class="form-control"><textarea name="alipay_public_key" rows="4" placeholder="留空不修改"><?= e($s('alipay_public_key')) ?></textarea></div></div>
-        <div class="form-row"><label>网关</label><div class="form-control radio-group">
-            <label class="radio"><input type="radio" name="alipay_gateway" value="sandbox" <?= $s('alipay_gateway', 'sandbox') !== 'prod' ? 'checked' : '' ?>><span>沙箱</span></label>
-            <label class="radio"><input type="radio" name="alipay_gateway" value="prod" <?= $s('alipay_gateway', 'sandbox') === 'prod' ? 'checked' : '' ?>><span>生产</span></label>
-        </div></div>
-        <div class="form-row"><label>异步通知地址</label><div class="form-control"><input type="text" name="alipay_notify_url" value="<?= e($s('alipay_notify_url')) ?>" placeholder="<?= e($suggestNotify) ?>"><small>留空自动使用：<?= e($suggestNotify) ?></small></div></div>
-        <div class="form-row"><label>同步返回地址</label><div class="form-control"><input type="text" name="alipay_return_url" value="<?= e($s('alipay_return_url')) ?>" placeholder="<?= e($suggestReturn) ?>"><small>留空自动使用：<?= e($suggestReturn) ?></small></div></div>
-        <div class="form-actions">
-            <button class="btn btn-primary" type="submit">保存设置</button>
-            <button class="btn btn-ghost" type="button" id="btnTestAlipay">测试接口</button>
-        </div>
-        <div class="test-result" id="alipayTestResult"></div>
-    </form>
-
-    <?php elseif ($tab === 'yipay'): ?>
-    <form method="post" action="<?= url('admin/setting/save') ?>" class="form-horizontal">
-        <?= $csrf ?><input type="hidden" name="group" value="yipay">
-        <div class="flash <?= $yipayReady ? 'flash-success' : 'flash-warning' ?>" style="margin:0 22px 16px;">
-            <?= $yipayReady ? '易支付已启用。' : '易支付未启用。' ?>
-        </div>
-        <div class="form-row"><label>启用易支付</label><div class="form-control radio-group">
-            <label class="radio"><input type="radio" name="yipay_switch" value="1" <?= $s('yipay_switch', '0') === '1' ? 'checked' : '' ?>><span>开启</span></label>
-            <label class="radio"><input type="radio" name="yipay_switch" value="0" <?= $s('yipay_switch', '0') !== '1' ? 'checked' : '' ?>><span>关闭</span></label>
-        </div></div>
-        <div class="form-row"><label>接口地址</label><div class="form-control"><input type="text" name="yipay_api_url" value="<?= e($s('yipay_api_url')) ?>" placeholder="https://pay.example.com/"></div></div>
-        <div class="form-row"><label>商户 PID</label><div class="form-control"><input type="text" name="yipay_pid" value="<?= e($s('yipay_pid')) ?>"></div></div>
-        <div class="form-row"><label>商户密钥</label><div class="form-control"><input type="text" name="yipay_key" value="" placeholder="<?= $s('yipay_key') !== '' ? '已设置，留空不修改' : '请输入商户密钥' ?>"></div></div>
-        <div class="form-row"><label>提交模式</label><div class="form-control radio-group">
-            <label class="radio"><input type="radio" name="yipay_mode" value="jump" <?= $s('yipay_mode', 'jump') !== 'api' ? 'checked' : '' ?>><span>跳转收银台</span></label>
-            <label class="radio"><input type="radio" name="yipay_mode" value="api" <?= $s('yipay_mode', 'jump') === 'api' ? 'checked' : '' ?>><span>API 取码（站内展示二维码）</span></label>
-        </div></div>
-        <div class="form-row"><label>启用通道</label><div class="form-control radio-group">
-            <?php
-            $chs = array_map('trim', explode(',', $s('yipay_channels', 'alipay,wxpay')));
-            foreach (['alipay' => '支付宝', 'wxpay' => '微信', 'qqpay' => 'QQ 钱包'] as $ck => $cl):
-            ?>
-                <label class="radio"><input type="checkbox" name="yipay_channels[]" value="<?= $ck ?>" <?= in_array($ck, $chs, true) ? 'checked' : '' ?>><span><?= $cl ?></span></label>
-            <?php endforeach; ?>
-        </div></div>
-        <div class="form-row"><label>通知/返回地址</label><div class="form-control">
-            <input type="text" name="yipay_notify_url" value="<?= e($s('yipay_notify_url')) ?>" placeholder="<?= e($yipaySuggestNotify) ?>">
-            <input type="text" name="yipay_return_url" value="<?= e($s('yipay_return_url')) ?>" placeholder="<?= e($yipaySuggestReturn) ?>" style="margin-top:8px">
-        </div></div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
     </form>
 
@@ -322,9 +271,9 @@ $csrf = \App\Auth::csrfField();
         call('<?= url('admin/setting/testCus') ?>', { _token: csrf }, document.getElementById('cusTestResult'));
     });
 
-    var alipayBtn = document.getElementById('btnTestAlipay');
-    if (alipayBtn) alipayBtn.addEventListener('click', function () {
-        call('<?= url('admin/setting/test') ?>', { _token: csrf }, document.getElementById('alipayTestResult'));
+    var cusPointsBtn = document.getElementById('btnTestCusPoints');
+    if (cusPointsBtn) cusPointsBtn.addEventListener('click', function () {
+        call('<?= url('admin/setting/testCusPoints') ?>', { _token: csrf }, document.getElementById('cusPointsTestResult'));
     });
 
     var mnbtBtn = document.getElementById('btnTestMnbt');

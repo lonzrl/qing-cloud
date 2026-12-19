@@ -20,14 +20,10 @@ $limitReached = $limitPerUser > 0 && $currentUser && $limitLeft !== null && $lim
 
 $soldOut = $stockOut || $limitReached;
 
-// 可用支付通道：官方支付宝（已配置时）+ 易支付子通道（已启用时）
-$alipayOn = \App\Models\Setting::alipayConfigured();
-$yipayChannels = \App\Models\Setting::yipayEnabled() ? \App\Models\Setting::yipayChannels() : [];
-$yipayDesc = [
-    'alipay' => ['易支付 - 支付宝', '通过易支付跳转支付宝付款'],
-    'wxpay'  => ['易支付 - 微信支付', '通过易支付跳转微信扫码付款'],
-    'qqpay'  => ['易支付 - QQ 钱包', '通过易支付跳转 QQ 钱包付款'],
-];
+// 可用支付通道：CUS 积分支付（主）+ 捐赠扫码（可选）
+$pointsReady    = \App\Cus\CusClient::pointsReady();
+$pointsRatio    = \App\Cus\CusClient::pointsPerYuan();
+$pointsEstimate = \App\Cus\CusClient::pointsForAmount((string)$product['price']);
 ?>
 
 <div class="wrap breadcrumb">
@@ -149,60 +145,26 @@ $yipayDesc = [
                 <?php if (!$isFree): // 0 元商品无需选择支付方式 ?>
                 <div class="pay-method-title">选择支付方式</div>
                 <div class="pay-methods">
-                    <?php $first = true; ?>
+                    <label class="pay-method">
+                        <input type="radio" name="pay_channel" value="points" checked>
+                        <span class="pm-box">
+                            <b>CUS 积分支付</b>
+                            <em>约 <?= (int)$pointsEstimate ?> 积分（1 元 = <?= e($pointsRatio) ?> 积分），扣除后自动发货</em>
+                        </span>
+                    </label>
                     <?php if (!empty($donateReady)): ?>
                     <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="donate" <?= $first ? 'checked' : '' ?> data-donate-radio>
+                        <input type="radio" name="pay_channel" value="donate" data-donate-radio>
                         <span class="pm-box">
                             <b>捐赠支付（扫码）</b>
                             <em>支付宝 / 微信收款码付款，人工核验后自动发货</em>
                         </span>
                     </label>
-                        <?php $first = false; ?>
                     <?php endif; ?>
-                    <?php if ($alipayOn): ?>
-                    <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="qr" <?= $first ? 'checked' : '' ?>>
-                        <span class="pm-box">
-                            <b>当面付（扫码）</b>
-                            <em>打开支付宝扫一扫，即时到账</em>
-                        </span>
-                    </label>
-                    <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="page">
-                        <span class="pm-box">
-                            <b>电脑网站支付</b>
-                            <em>跳转支付宝收银台完成付款</em>
-                        </span>
-                    </label>
-                        <?php $first = false; ?>
-                    <?php endif; ?>
-                    <?php foreach ($yipayChannels as $yType): ?>
-                    <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="yipay_<?= e($yType) ?>" <?= $first ? 'checked' : '' ?>>
-                        <span class="pm-box">
-                            <b><?= e($yipayDesc[$yType][0] ?? '易支付 - ' . $yType) ?></b>
-                            <em><?= e($yipayDesc[$yType][1] ?? '通过易支付付款') ?></em>
-                        </span>
-                    </label>
-                        <?php $first = false; ?>
-                    <?php endforeach; ?>
-                    <?php if (!$alipayOn && !$yipayChannels && empty($donateReady)): ?>
-                        <?php // 官方、易支付、捐赠均未就绪：保留原有两项，支付页会给出未配置提示（演示模式可用） ?>
-                    <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="qr" checked>
-                        <span class="pm-box">
-                            <b>当面付（扫码）</b>
-                            <em>打开支付宝扫一扫，即时到账</em>
-                        </span>
-                    </label>
-                    <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="page">
-                        <span class="pm-box">
-                            <b>电脑网站支付</b>
-                            <em>跳转支付宝收银台完成付款</em>
-                        </span>
-                    </label>
+                    <?php if (!$pointsReady): ?>
+                    <div class="flash flash-warning" style="margin-top:10px">
+                        站点尚未开通 CUS 积分支付，下单后需等待管理员配置完成再付款。
+                    </div>
                     <?php endif; ?>
                 </div>
                 <?php endif; // !$isFree ?>
@@ -265,7 +227,7 @@ $yipayDesc = [
             </form>
 
             <div class="buy-guarantee">
-                <div><?= $isFree ? '0 元商品，免支付直接发货' : '官方支付宝 / 易支付多通道' ?></div>
+                <div><?= $isFree ? '0 元商品，免支付直接发货' : 'CUS 积分支付 · 支付后自动发货' ?></div>
                 <div>支付成功后自动发货</div>
                 <div>订单信息永久可查</div>
             </div>

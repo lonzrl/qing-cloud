@@ -5,12 +5,9 @@ namespace App\Controllers\admin;
 use App\Auth;
 use App\Controllers\BaseController;
 use App\Models\Setting;
-use App\Payment\AlipayGateway;
-use App\Payment\AlipaySign;
-use App\Payment\YiPayGateway;
 
 /**
- * 后台系统设置（含支付宝接口 / 易支付配置）
+ * 后台系统设置（站点 / CUS 用户与积分 / 签到 / 捐赠 / 邮件 / MNBT）
  */
 class SettingController extends BaseController
 {
@@ -18,15 +15,12 @@ class SettingController extends BaseController
         'site_name', 'site_subtitle', 'site_keywords', 'site_description',
         'site_icp', 'site_contact_qq', 'site_contact_tg', 'site_notice', 'site_announce',
         'order_expire_min',
-        'alipay_mode', 'alipay_app_id', 'alipay_private_key', 'alipay_public_key',
-        'alipay_gateway', 'alipay_notify_url', 'alipay_return_url',
         'demo_pay_enabled',
-        'yipay_switch', 'yipay_api_url', 'yipay_pid', 'yipay_key',
-        'yipay_mode', 'yipay_channels', 'yipay_notify_url', 'yipay_return_url',
         'donate_desc',
         'smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_encryption',
         'smtp_username', 'smtp_password', 'smtp_from_email', 'smtp_from_name', 'smtp_timeout',
         'cus_switch', 'cus_app_url', 'cus_client_id', 'cus_client_secret', 'cus_scope',
+        'cus_admin_token', 'cus_points_switch', 'cus_points_per_yuan',
         'checkin_enabled', 'checkin_reward',
         'mnbt_switch', 'mnbt_api_url', 'mnbt_bh', 'mnbt_key', 'mnbt_keye', 'mnbt_vs',
         'mnbt_timeout', 'mnbt_connect_timeout', 'mnbt_max_retry', 'mnbt_default_prefix',
@@ -36,7 +30,7 @@ class SettingController extends BaseController
      *  未提交时补 0，避免越界改写其它页签的配置。 */
     private const GROUP_SWITCHES = [
         'mail'    => ['smtp_enabled'],
-        'cus'     => ['cus_switch'],
+        'cus'     => ['cus_switch', 'cus_points_switch'],
         'checkin' => ['checkin_enabled'],
         'mnbt'    => ['mnbt_switch'],
         'donate'  => ['donate_enabled'],
@@ -45,9 +39,8 @@ class SettingController extends BaseController
     /** 留空表示「不修改」的密钥类字段（按表单分组） */
     private const SECRET_FIELDS = [
         'mail' => ['smtp_password'],
-        'yipay' => ['yipay_key'],
         'mnbt' => ['mnbt_key', 'mnbt_keye'],
-        'cus'  => ['cus_client_secret'],
+        'cus'  => ['cus_client_secret', 'cus_admin_token'],
     ];
 
     public function index(): void
@@ -56,17 +49,12 @@ class SettingController extends BaseController
 
         $this->adminView('admin/setting', [
             'settings'      => Setting::all(),
-            'alipayReady'   => Setting::alipayConfigured(),
-            'yipayReady'    => Setting::yipayEnabled(),
             'smtpReady'     => Setting::smtpConfigured(),
             'mnbtReady'     => Setting::mnbtConfigured(),
             'donateReady'   => Setting::donateReady(),
             'cusReady'      => \App\Cus\CusClient::configured(),
+            'pointsReady'   => \App\Cus\CusClient::pointsReady(),
             'cusCallback'   => \App\Cus\CusClient::redirectUri(),
-            'suggestNotify' => base_url('index.php?r=pay/notify'),
-            'suggestReturn' => base_url('index.php?r=pay/return'),
-            'yipaySuggestNotify' => base_url('index.php?r=pay/yinotify'),
-            'yipaySuggestReturn' => base_url('index.php?r=pay/yireturn'),
             'title'         => '系统设置',
         ]);
     }
@@ -85,11 +73,6 @@ class SettingController extends BaseController
             }
             $v = $_POST[$k];
             $v = is_string($v) ? trim($v) : $v;
-
-            // 密钥类字段：去掉 PEM 头尾与空白，避免粘贴格式问题
-            if (in_array($k, ['alipay_private_key', 'alipay_public_key'], true)) {
-                $v = str_replace(["\r", "\n", ' '], '', $v);
-            }
             $data[$k] = $v;
         }
 
@@ -112,72 +95,6 @@ class SettingController extends BaseController
             if (array_key_exists($sk, $data) && $data[$sk] === '') {
                 unset($data[$sk]);
             }
-        }
-
-        // 校验支付宝密钥可用性
-        if (!empty($data['alipay_private_key'])) {
-            try {
-                AlipaySign::formatPrivateKey($data['alipay_private_key']);
-                $res = openssl_pkey_get_private(AlipaySign::formatPrivateKey($data['alipay_private_key']));
-                if ($res === false) {
-                    throw new \RuntimeException('无法解析');
-                }
-            } catch (\Throwable $e) {
-                flash_set('danger', '应用私钥格式无效，请检查后重新粘贴');
-                redirect(url('admin/setting/index', ['tab' => 'alipay']));
-            }
-        }
-        if (!empty($data['alipay_public_key'])) {
-            try {
-                $res = openssl_pkey_get_public(AlipaySign::formatPublicKey($data['alipay_public_key']));
-                if ($res === false) {
-                    throw new \RuntimeException('无法解析');
-                }
-            } catch (\Throwable $e) {
-                flash_set('danger', '支付宝公钥格式无效，请检查后重新粘贴');
-                redirect(url('admin/setting/index', ['tab' => 'alipay']));
-            }
-        }
-
-        if (isset($data['alipay_mode']) && !in_array($data['alipay_mode'], ['qr', 'page'], true)) {
-            $data['alipay_mode'] = 'qr';
-        }
-        if (isset($data['alipay_gateway']) && !in_array($data['alipay_gateway'], ['sandbox', 'prod'], true)) {
-            $data['alipay_gateway'] = 'sandbox';
-        }
-
-        // ---------- 易支付字段规范化 ----------
-        if (isset($data['yipay_mode']) && !in_array($data['yipay_mode'], ['jump', 'api'], true)) {
-            $data['yipay_mode'] = 'jump';
-        }
-        if (isset($data['yipay_channels'])) {
-            // checkbox 多选提交为数组；兼容逗号串
-            $raw = is_array($data['yipay_channels'])
-                ? implode(',', $data['yipay_channels'])
-                : (string)$data['yipay_channels'];
-            $all = ['alipay', 'wxpay', 'qqpay'];
-            $picked = [];
-            foreach (explode(',', $raw) as $c) {
-                $c = strtolower(trim($c));
-                if (in_array($c, $all, true) && !in_array($c, $picked, true)) {
-                    $picked[] = $c;
-                }
-            }
-            $data['yipay_channels'] = implode(',', $picked);
-        }
-        if (isset($data['yipay_api_url'])) {
-            $u = trim((string)$data['yipay_api_url']);
-            if ($u !== '' && !preg_match('#^https?://#i', $u)) {
-                $u = 'https://' . $u;
-            }
-            $data['yipay_api_url'] = $u;
-        }
-        // 商户密钥留空表示"不修改"，避免误清空已保存的 KEY
-        if ($group === 'yipay' && array_key_exists('yipay_key', $data) && $data['yipay_key'] === '') {
-            unset($data['yipay_key']);
-        }
-        if (isset($data['yipay_switch']) && !in_array($data['yipay_switch'], ['0', '1'], true)) {
-            $data['yipay_switch'] = '0';
         }
 
         // ---------- SMTP 字段校验 ----------
@@ -254,6 +171,22 @@ class SettingController extends BaseController
         if (isset($data['cus_client_id'])) {
             $data['cus_client_id'] = trim((string)$data['cus_client_id']);
         }
+        if (isset($data['cus_admin_token'])) {
+            $data['cus_admin_token'] = trim((string)$data['cus_admin_token']);
+        }
+        if (isset($data['cus_points_per_yuan'])) {
+            $ratio = trim((string)$data['cus_points_per_yuan']);
+            $data['cus_points_per_yuan'] = (is_numeric($ratio) && (float)$ratio > 0)
+                ? rtrim(rtrim(number_format((float)$ratio, 2, '.', ''), '0'), '.')
+                : '100';
+        }
+        if ($group === 'cus' && isset($data['cus_points_switch']) && $data['cus_points_switch'] === '1') {
+            $token = $data['cus_admin_token'] ?? (string)Setting::get('cus_admin_token', '');
+            if (trim($token) === '') {
+                flash_set('warning', '积分支付已开启，但 CUS 管理 API Token 尚未填写，用户将无法完成积分支付。'
+                    . '请到 CUS 后台「API Token」页创建带 points:write 权限的 Token。');
+            }
+        }
         if ($group === 'cus' && isset($data['cus_switch']) && $data['cus_switch'] === '1') {
             $cid = $data['cus_client_id'] ?? (string)Setting::get('cus_client_id', '');
             $sec = $data['cus_client_secret'] ?? (string)Setting::get('cus_client_secret', '');
@@ -273,8 +206,8 @@ class SettingController extends BaseController
         log_write('admin_setting_save', '更新系统设置（' . $group . '）', array_keys($data));
         flash_set('success', '设置已保存');
 
-        $tabs = ['alipay', 'yipay', 'donate', 'site', 'mail', 'mnbt', 'cus', 'checkin'];
-        $tab  = in_array($group, $tabs, true) ? $group : 'alipay';
+        $tabs = ['site', 'mail', 'mnbt', 'cus', 'checkin', 'donate'];
+        $tab  = in_array($group, $tabs, true) ? $group : 'site';
         redirect(url('admin/setting/index', ['tab' => $tab]));
     }
 
@@ -540,34 +473,21 @@ class SettingController extends BaseController
         }
     }
 
-    /** 测试支付宝连通性 */
-    public function test(): void
+    /** 测试 CUS 管理 API Token（积分读写权限） */
+    public function testCusPoints(): void
     {
         Auth::requireAdmin();
         $this->requirePost();
 
-        if (!Setting::alipayConfigured()) {
-            $this->jsonError('请先完整填写 APPID、应用私钥、支付宝公钥');
+        if (trim((string)Setting::get('cus_admin_token', '')) === '') {
+            $this->jsonError('请先填写 CUS 管理 API Token');
         }
 
         try {
-            $gw = new AlipayGateway();
-            // 用一个不存在的订单号查询，能正常返回业务错误即说明签名/网络/密钥配置正确
-            try {
-                $gw->query('LY_TEST_' . time());
-                $this->jsonOk(['msg' => '接口连通正常（意外地查到了订单）']);
-            } catch (\RuntimeException $e) {
-                $msg = $e->getMessage();
-                // 签名通过但订单不存在 => 配置正确
-                if (strpos($msg, 'ACQ.TRADE_NOT_EXIST') !== false
-                    || strpos($msg, '交易不存在') !== false
-                    || strpos($msg, '40004') !== false) {
-                    $this->jsonOk(['msg' => '接口连通正常，签名校验通过（返回：交易不存在，属预期结果）']);
-                }
-                $this->jsonError('接口返回异常：' . $msg);
-            }
+            $r = \App\Cus\CusClient::testAdminToken();
+            $this->jsonOk(['msg' => '管理 API 连通正常，可读取用户列表（共 ' . $r['total'] . ' 人）']);
         } catch (\Throwable $e) {
-            $this->jsonError('请求失败：' . $e->getMessage());
+            $this->jsonError('测试失败：' . $e->getMessage());
         }
     }
 }

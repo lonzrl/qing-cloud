@@ -1,21 +1,26 @@
 <?php
-/** 收银台：当面付二维码 / 电脑网站支付 / 易支付（API 取码）/ 模拟支付 */
-$isQr        = $channel === 'qr';
-$isYipay     = \App\Payment\YiPayGateway::isChannel((string)$channel);
-$isDonate    = $channel === 'donate';
-$yipayType   = $isYipay ? \App\Payment\YiPayGateway::typeOfChannel((string)$channel) : '';
-$yipayQrType = ['alipay' => '支付宝', 'wxpay' => '微信', 'qqpay' => 'QQ 钱包'][$yipayType] ?? '';
-// 通道切换列表：捐赠扫码 + 官方两模式 + 已启用易支付子通道
-$switches = [];
+/**
+ * 收银台：CUS 积分支付 / 捐赠扫码 / 演示支付
+ * @var array $order
+ * @var string $channel
+ * @var int|null $pointsRequired
+ * @var int|null $pointsBalance
+ * @var string $pointsPerYuan
+ * @var bool $pointsReady
+ * @var string $error
+ * @var bool $demoEnabled
+ * @var string $donateQrAli
+ * @var string $donateQrWechat
+ * @var string $donateDesc
+ */
+$isDonate = $channel === 'donate';
+$pointsRequired = (int)($pointsRequired ?? 0);
+$pointsBalance  = $pointsBalance === null ? null : (int)$pointsBalance;
+$insufficient   = $pointsBalance !== null && $pointsBalance < $pointsRequired;
+
+$switches = [['points', 'CUS 积分支付']];
 if (\App\Models\Setting::donateReady()) {
     $switches[] = ['donate', '捐赠扫码'];
-}
-if (!empty($alipayReady)) {
-    $switches[] = ['qr', '当面付扫码'];
-    $switches[] = ['page', '电脑网站支付'];
-}
-foreach ((array)($yipayChannels ?? []) as $yt) {
-    $switches[] = [\App\Payment\YiPayGateway::makeChannel($yt), '易支付·' . (\App\Payment\YiPayGateway::CHANNEL_LABELS[$yt] ?? $yt)];
 }
 ?>
 <div class="wrap breadcrumb">
@@ -37,9 +42,7 @@ foreach ((array)($yipayChannels ?? []) as $yt) {
 
         <div class="pay-info">
             <div><span>商品名称</span><b><?= e($order['product_name']) ?></b></div>
-            <div><span>支付方式</span>
-                <b><?= $isDonate ? '捐赠支付（扫码·人工核验）' : ($isYipay ? '易支付 - ' . e($yipayQrType) : ($isQr ? '支付宝当面付（扫码）' : '支付宝电脑网站支付')) ?></b>
-            </div>
+            <div><span>支付方式</span><b><?= $isDonate ? '捐赠扫码（人工核验）' : 'CUS 积分支付' ?></b></div>
             <div><span>订单状态</span>
                 <b class="status-<?= status_class((int)$order['status']) ?>"><?= status_text((int)$order['status']) ?></b>
             </div>
@@ -57,41 +60,49 @@ foreach ((array)($yipayChannels ?? []) as $yt) {
             <div class="flash flash-danger" style="margin:18px 0"><?= e($error) ?></div>
         <?php endif; ?>
 
-        <?php if ($isQr || $isYipay): ?>
-            <div class="qr-area">
-                <?php if ($qrCode): ?>
-                    <div class="qr-box" id="qrBox" data-content="<?= e($qrCode) ?>">
-                        <canvas id="qrCanvas" width="220" height="220"></canvas>
-                    </div>
-                    <p class="qr-tip">请使用「<?= $isYipay ? e($yipayQrType) : '支付宝' ?> App」扫描上方二维码完成付款</p>
-                    <p class="qr-tip-m">手机付款：长按或截图保存上方二维码，打开<?= $isYipay ? e($yipayQrType) : '支付宝' ?>「扫一扫」从相册识别付款；若在微信内打开本页，请点右上角「···」用浏览器打开后支付。</p>
-                    <?php if ($isYipay && $payJump): ?>
-                    <p style="margin-top:8px">
-                        <a class="btn btn-outline" href="<?= e($payJump) ?>" target="_blank" rel="noopener">无法扫码？前往支付页面 →</a>
-                    </p>
-                    <?php endif; ?>
-                    <p class="qr-status" id="qrStatus">
-                        <span class="spin"></span> 等待支付结果...
-                    </p>
-                <?php elseif (!$error): ?>
-                    <p class="qr-tip">正在生成支付二维码...</p>
-                <?php else: ?>
-                    <div class="qr-placeholder">二维码暂不可用</div>
-                <?php endif; ?>
+        <?php if (!$isDonate): ?>
+        <div class="points-pay-area">
+            <div class="points-pay-head">
+                <div>
+                    <span class="points-pay-label">本单需支付积分</span>
+                    <div class="points-pay-value"><?= $pointsRequired ?> <small>积分</small></div>
+                </div>
+                <div class="points-pay-balance">
+                    <span>我的积分</span>
+                    <b><?= $pointsBalance === null ? '—' : $pointsBalance ?></b>
+                </div>
             </div>
-        <?php else: ?>
-            <div class="page-pay-tip">
-                <p>点击下方按钮将跳转到支付宝收银台完成支付。</p>
-                <?php if ($configured): ?>
-                    <a class="btn btn-primary btn-lg" href="<?= e(url('order/pay', ['id' => (int)$order['id'], 'channel' => 'page'])) ?>">前往支付宝付款</a>
-                <?php else: ?>
-                    <p class="text-muted">支付宝接口未配置，无法跳转收银台。</p>
+
+            <p class="points-pay-rate">
+                兑换比例：<b>1 元 = <?= e($pointsPerYuan) ?> 积分</b>
+                <?php if ($pointsBalance !== null): ?>
+                    ，支付后剩余约 <b><?= max(0, $pointsBalance - $pointsRequired) ?></b> 积分
                 <?php endif; ?>
-            </div>
+            </p>
+
+            <?php if ($insufficient): ?>
+                <div class="flash flash-warning" style="margin:14px 0">
+                    积分不足：还差 <?= $pointsRequired - $pointsBalance ?> 积分。请先到 CUS 获取积分后再来支付。
+                </div>
+            <?php endif; ?>
+
+            <form method="post" action="<?= url('pay/points') ?>" class="points-pay-form">
+                <?= \App\Auth::csrfField() ?>
+                <input type="hidden" name="id" value="<?= (int)$order['id'] ?>">
+                <button class="btn btn-primary btn-lg" type="submit"
+                        <?= ($error !== '' || !$pointsReady || $pointsBalance === null || $insufficient) ? 'disabled' : '' ?>>
+                    确认支付 <?= $pointsRequired ?> 积分
+                </button>
+            </form>
+
+            <p class="points-pay-tip">
+                点击支付后将从你的 CUS 积分账户扣除，<b>扣除成功即自动发货且不可撤销</b>。
+                如积分不足，请前往 CUS 用户中心获取积分后刷新本页。
+            </p>
+        </div>
         <?php endif; ?>
 
         <?php if ($isDonate): ?>
-            <?php /** 捐赠支付（1.7.9）：展示收款码 + 用户声明付款 + 管理员人工核验 */ ?>
             <div class="qr-area donate-pay-area">
                 <?php if (trim((string)($donateDesc ?? '')) !== ''): ?>
                 <p class="dm-desc" style="margin-bottom:14px"><?= nl2br(e($donateDesc)) ?></p>
@@ -117,7 +128,7 @@ foreach ((array)($yipayChannels ?? []) as $yt) {
                 <div class="donate-claimed">
                     <b>✓ 已提交付款声明</b>
                     <?php if (!empty($order['claim_at'])): ?><span><?= e($order['claim_at']) ?></span><?php endif; ?>
-                    <p>管理员核实到账后将自动发货，请留意订单状态与邮件通知；如长时间未核验，可通过站内联系方式提醒管理员。</p>
+                    <p>管理员核实到账后将自动发货，请留意订单状态与邮件通知。</p>
                 </div>
                 <?php else: ?>
                 <form method="post" action="<?= url('order/claimDonate') ?>" style="margin-top:14px">
@@ -132,7 +143,7 @@ foreach ((array)($yipayChannels ?? []) as $yt) {
         <?php if ($demoEnabled && !$isDonate): ?>
         <div class="demo-pay-box">
             <div class="demo-title">演示模式</div>
-            <p>当前为演示环境（无外部网络回调），可点击下方按钮模拟「支付成功」，用于完整验证
+            <p>当前为演示环境，可点击下方按钮模拟「支付成功」，用于完整验证
                <strong>下单 → 支付 → 自动发货 → 查看面板信息</strong> 全流程。</p>
             <a class="btn btn-warn" href="<?= url('pay/demo', ['out_trade_no' => $order['order_no']]) ?>">
                 模拟支付成功（仅演示用）
@@ -147,36 +158,16 @@ foreach ((array)($yipayChannels ?? []) as $yt) {
     </div>
 </div>
 
-<?php if (($isQr || $isYipay) && $qrCode): ?>
-<script src="<?= asset('assets/js/qrcode.min.js') ?>"></script>
-<script>
-(function () {
-    var box = document.getElementById('qrBox');
-    if (box && window.QRCodeLib) {
-        QRCodeLib.render(document.getElementById('qrCanvas'), box.dataset.content);
-    }
-    var statusEl = document.getElementById('qrStatus');
-    var orderId  = <?= (int)$order['id'] ?>;
-    var timer = setInterval(function () {
-        fetch('<?= url('order/queryStatus', ['id' => (int)$order['id']]) ?>', {credentials: 'same-origin'})
-            .then(function (r) { return r.json(); })
-            .then(function (d) {
-                if (d.status >= 1) {
-                    clearInterval(timer);
-                    statusEl.innerHTML = '<span class="ok-dot"></span> 支付成功，正在跳转...';
-                    setTimeout(function () {
-                        location.href = '<?= url('order/detail', ['id' => (int)$order['id']]) ?>';
-                    }, 800);
-                }
-            })
-            .catch(function () {});
-    }, 3000);
-
-    // 30 分钟超时提示
-    setTimeout(function () {
-        clearInterval(timer);
-        statusEl.innerHTML = '二维码已过期，请刷新页面重新获取';
-    }, 30 * 60 * 1000);
-})();
-</script>
-<?php endif; ?>
+<style>
+.points-pay-area{padding:22px 0 4px}
+.points-pay-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.points-pay-label{color:#86909c;font-size:13px}
+.points-pay-value{font-size:34px;font-weight:700;color:#1668dc;line-height:1.2}
+.points-pay-value small{font-size:14px;font-weight:400;color:#86909c}
+.points-pay-balance{text-align:right;color:#86909c;font-size:13px}
+.points-pay-balance b{display:block;font-size:20px;color:#1d2129;margin-top:4px}
+.points-pay-rate{margin:10px 0 0;color:#4e5969;font-size:13px}
+.points-pay-form{margin-top:18px}
+.points-pay-form .btn[disabled]{opacity:.55;cursor:not-allowed}
+.points-pay-tip{margin-top:14px;color:#86909c;font-size:12px;line-height:1.8}
+</style>

@@ -40,6 +40,11 @@ if ($step === '2' && $allOk) {
     $cusAppUrl = rtrim(trim($_POST['cus_app_url'] ?? 'https://cus.lonzrl.top'), '/');
     $cusClientId = trim($_POST['cus_client_id'] ?? '');
     $cusSecret   = trim($_POST['cus_client_secret'] ?? '');
+    $cusAdminToken = trim($_POST['cus_admin_token'] ?? '');
+    $pointsRatio   = trim($_POST['cus_points_per_yuan'] ?? '100');
+    if (!is_numeric($pointsRatio) || (float)$pointsRatio <= 0) {
+        $pointsRatio = '100';
+    }
 
     if ($dbName === '' || $dbUser === '') {
         $err = '请填写数据库名称与用户名';
@@ -77,6 +82,10 @@ if ($step === '2' && $allOk) {
             if ($cusSecret !== '') {
                 $stmt->execute(['cus_client_secret', $cusSecret]);
             }
+            if ($cusAdminToken !== '') {
+                $stmt->execute(['cus_admin_token', $cusAdminToken]);
+            }
+            $stmt->execute(['cus_points_per_yuan', $pointsRatio]);
 
             // 写配置文件
             if (!is_dir($root . '/config')) {
@@ -95,7 +104,7 @@ if ($step === '2' && $allOk) {
                 . "    'timezone'  => 'Asia/Shanghai',\n"
                 . "]);\n\n"
                 . "define('LY_TIMEZONE', 'Asia/Shanghai');\n"
-                . "define('LY_VERSION', '2.0.0');\n";
+                . "define('LY_VERSION', '2.1.0');\n";
 
             if (file_put_contents($configFile, $tpl) === false) {
                 throw new RuntimeException('无法写入 config/config.php，请检查目录权限');
@@ -230,9 +239,21 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
                     <input name="cus_client_secret" type="password" value="" placeholder="留空可稍后在后台填写">
                 </div>
             </div>
+
+            <div class="grid2">
+                <div>
+                    <label>CUS 管理 API Token（积分支付，可稍后填写）</label>
+                    <input name="cus_admin_token" value="" placeholder="cus_xxxxxxxx（需 points:write 权限）">
+                </div>
+                <div>
+                    <label>积分兑换比例（1 元 = ? 积分）</label>
+                    <input name="cus_points_per_yuan" value="<?= h($_POST['cus_points_per_yuan'] ?? '100') ?>">
+                </div>
+            </div>
             <div class="tip">
                 安装完成后请到 <b>CUS 后台 → OAuth 应用</b> 登记回调地址：
-                <code>/index.php?r=auth/callback</code>（完整地址可在后台「系统设置 → CUS 用户系统」复制）。
+                <code>/index.php?r=auth/callback</code>；再到 <b>CUS 后台 → API Token</b> 创建带
+                <code>points:write</code> 的 Token 用于积分支付。完整回调地址可在后台「系统设置 → CUS 用户系统」复制。
             </div>
 
             <button type="submit">开始安装</button>

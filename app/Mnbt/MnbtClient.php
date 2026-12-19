@@ -24,7 +24,7 @@ use App\Models\Setting;
  *   czmm  重置密码          —     一键登录(user/idcdl.php?gn=logine)
  *
  * ── 设计说明 ───────────────────────────────────────────────────
- *   1. 不引入任何依赖，与 AlipayGateway / YiPayGateway 保持一致的
+ *   1. 不引入任何依赖，与 CusClient 保持一致的
  *      「curl 优先 + stream 降级」HTTP 实现风格。
  *   2. 网络与协议异常统一抛 RuntimeException，由调用方决定重试或退款；
  *      业务失败（code=100）同样抛异常，但消息携带上游原文便于排障。

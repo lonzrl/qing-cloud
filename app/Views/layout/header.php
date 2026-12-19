@@ -46,14 +46,14 @@ $pageTitle = $title ?? $siteName;
             <?php if ($__auth_user): ?>
                 <a href="<?= url('order/list') ?>"<?= strpos($_GET['r'] ?? '', 'order') === 0 ? ' class="active"' : '' ?>>我的订单</a>
                 <a href="<?= url('user/coupons') ?>"<?= strpos($_GET['r'] ?? '', 'user/coupons') === 0 ? ' class="active"' : '' ?>>我的优惠券</a>
-                <a href="<?= url('user/balance') ?>"<?= strpos($_GET['r'] ?? '', 'user/') === 0 && strpos($_GET['r'] ?? '', 'user/coupons') !== 0 ? ' class="active"' : '' ?>>我的余额</a>
+                <a href="<?= url('user/balance') ?>"<?= strpos($_GET['r'] ?? '', 'user/') === 0 && strpos($_GET['r'] ?? '', 'user/coupons') !== 0 ? ' class="active"' : '' ?>>个人中心</a>
             <?php endif; ?>
             <a href="<?= url('home/index') ?>#faq">常见问题</a>
 
             <!-- 移动端抽屉用户区块（桌面端隐藏） -->
             <?php if ($__auth_user): ?>
                 <span class="nav-user-name"><?= e(\App\Models\User::displayName($__auth_user)) ?></span>
-                <a href="<?= url('user/balance') ?>">我的余额</a>
+                <a href="<?= url('user/balance') ?>">个人中心</a>
                 <a href="<?= url('auth/logout') ?>">退出登录</a>
             <?php else: ?>
                 <span class="nav-user-name nav-register-wrap"><a class="btn btn-primary btn-block" href="<?= url('auth/login') ?>">登录</a></span>
@@ -68,6 +68,9 @@ $pageTitle = $title ?? $siteName;
                 <span class="tt-label" data-theme-label>主题</span>
             </button>
             <?php if ($__auth_user): ?>
+                <?php if (!empty($__auth_user['avatar'])): ?>
+                    <img class="user-avatar" src="<?= e($__auth_user['avatar']) ?>" alt="" referrerpolicy="no-referrer">
+                <?php endif; ?>
                 <span class="user-chip"><?= e(\App\Models\User::displayName($__auth_user)) ?></span>
                 <a class="balance-chip" href="<?= url('user/balance') ?>" title="我的余额">
                     余额 <b data-balance-slot>¥<?= money($__auth_user['balance'] ?? '0.00') ?></b>

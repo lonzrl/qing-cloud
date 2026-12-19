@@ -80,7 +80,7 @@ class User
                 'cus_uid'      => $cusUid,
                 'cus_username' => mb_substr($username, 0, 60),
                 'nickname'     => mb_substr($nickname, 0, 60),
-                'avatar'       => mb_substr($avatar, 0, 255),
+                'avatar'       => mb_substr($avatar, 0, 500),
             ];
             if ($email !== null) {
                 $update['email'] = $email;
@@ -95,7 +95,7 @@ class User
                 'cus_username' => mb_substr($username, 0, 60),
                 'email'        => $email,
                 'nickname'     => mb_substr($nickname, 0, 60),
-                'avatar'       => mb_substr($avatar, 0, 255),
+                'avatar'       => mb_substr($avatar, 0, 500),
                 'balance'      => '0.00',
                 'status'       => 1,
             ]);

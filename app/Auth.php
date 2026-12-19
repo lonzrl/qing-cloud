@@ -55,8 +55,26 @@ class Auth
 
     public static function logoutUser(): void
     {
-        unset($_SESSION[self::USER_KEY]);
+        unset($_SESSION[self::USER_KEY], $_SESSION['_cus_token'], $_SESSION['_cus_token_exp']);
         session_regenerate_id(true);
+    }
+
+    // ---------------- CUS 授权令牌 ----------------
+
+    /** 当前会话保存的 CUS OAuth access_token（用于改资料 / 查积分） */
+    public static function cusToken(): string
+    {
+        $exp = (int)($_SESSION['_cus_token_exp'] ?? 0);
+        if ($exp > 0 && $exp <= time()) {
+            return '';
+        }
+        return (string)($_SESSION['_cus_token'] ?? '');
+    }
+
+    public static function setCusToken(string $token, int $expiresIn): void
+    {
+        $_SESSION['_cus_token'] = $token;
+        $_SESSION['_cus_token_exp'] = time() + max(60, $expiresIn);
     }
 
     /** 要求用户登录，否则跳转 */
@@ -151,7 +169,7 @@ class Auth
         if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             return;
         }
-        // 支付宝异步通知无 CSRF，由路由显式跳过
+        // 统一校验 POST 请求的 CSRF Token
         $token = $_POST['_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
         if (!is_string($token) || !hash_equals(self::csrfToken(), $token)) {
             http_response_code(419);
