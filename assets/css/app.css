@@ -2142,3 +2142,4 @@ body {
 }
 
 .flash-info { border-left-color: var(--info); background: #f2f7ff; color: #2b5fbf; }
+.points-entry-actions { display: flex; gap: 8px; flex-wrap: wrap; }

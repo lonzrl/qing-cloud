@@ -12,6 +12,7 @@ $menu = [
     ['admin/order/list',       '订单管理'],
     ['admin/expire/list',      '到期管理'],
     ['admin/user/list',        '用户管理'],
+    ['admin/ticket/list',      '工单管理'],
     ['admin/redeem/list',      '兑换码'],
     ['admin/coupon/list',      '优惠券'],
     ['admin/setting/index',    '系统设置'],

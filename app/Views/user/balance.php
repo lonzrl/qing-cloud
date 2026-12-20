@@ -52,7 +52,7 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
                 </p>
                 <p class="profile-meta">
                     CUS 积分：<b><?= $cusPoints === null ? '—' : (int)$cusPoints ?></b>
-                    <a href="<?= e($cusHome) ?>" target="_blank" rel="noopener">前往 CUS 获取积分 →</a>
+                    <a href="#checkin">本地签到赚积分 →</a>
                 </p>
                 <p class="profile-wallet">本站余额：<b>¥<?= money($balance) ?></b></p>
             </div>
@@ -93,7 +93,10 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
             <h2>积分兑换余额</h2>
             <p class="points-entry-sub">CUS 积分 <b><?= $cusPoints === null ? '—' : (int)$cusPoints ?></b> · 当前余额 <b>¥<?= money($balance) ?></b> · 1 元 = <?= e(\App\Cus\CusClient::pointsPerYuan()) ?> 积分</p>
         </div>
-        <a class="btn btn-primary" href="<?= url('user/exchange') ?>">去兑换</a>
+        <div class="points-entry-actions">
+            <a class="btn btn-outline" href="#checkin">去签到</a>
+            <a class="btn btn-primary" href="<?= url('user/exchange') ?>">去兑换</a>
+        </div>
     </div>
 
     <!-- 余额总览 -->
@@ -120,7 +123,7 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
     </div>
 
     <!-- 每日签到 -->
-    <div class="bal-card">
+    <div class="bal-card" id="checkin">
         <div class="bal-card-head">
             <h2>每日签到</h2>
             <span class="bal-card-note">
