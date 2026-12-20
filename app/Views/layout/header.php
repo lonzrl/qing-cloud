@@ -8,7 +8,7 @@ $pageTitle = $title ?? $siteName;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ff6a00">
+<meta name="theme-color" content="#1677ff">
 <title><?= e($pageTitle) ?></title>
 <meta name="keywords" content="<?= e($__site['site_keywords'] ?? '') ?>">
 <meta name="description" content="<?= e($__site['site_description'] ?? '') ?>">

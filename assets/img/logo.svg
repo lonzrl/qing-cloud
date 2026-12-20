@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="晴云">
   <defs>
     <linearGradient id="qyBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FF8A3D"/>
-      <stop offset="0.55" stop-color="#FF6A00"/>
-      <stop offset="1" stop-color="#F04E00"/>
+      <stop offset="0" stop-color="#4FACFE"/>
+      <stop offset="0.55" stop-color="#1677FF"/>
+      <stop offset="1" stop-color="#0B5FD9"/>
     </linearGradient>
     <linearGradient id="qyCloud" x1="18" y1="20" x2="50" y2="48" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#FFF1E6"/>
+      <stop offset="1" stop-color="#F2F8FF"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#qyBg)"/>
-  <circle cx="45.5" cy="20.5" r="7.5" fill="#FFE3C2" opacity="0.95"/>
+  <circle cx="45.5" cy="20.5" r="7.5" fill="#D6ECFF" opacity="0.95"/>
   <path d="M19.5 47.5c-6.1 0-11-4.7-11-10.5s4.9-10.5 11-10.5c.7 0 1.4.06 2.1.18C23.4 21.4 28.3 18 34 18c7.2 0 13.1 5.4 13.8 12.3 4.9.5 8.7 4.5 8.7 9.4 0 5.2-4.4 9.5-9.9 9.5H19.5Z" fill="url(#qyCloud)"/>
-  <path d="M20 40.5h24" stroke="#FFD3B0" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+  <path d="M20 40.5h24" stroke="#C7E3FF" stroke-width="2.4" stroke-linecap="round" opacity="0.95"/>
 </svg>

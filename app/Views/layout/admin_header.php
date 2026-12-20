@@ -22,7 +22,7 @@ $menu = [
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ff6a00">
+<meta name="theme-color" content="#1677ff">
 <title><?= e($title ?? '管理后台') ?> - <?= e($siteName) ?> 管理后台</title>
 <link rel="stylesheet" href="<?= asset('assets/css/app.css') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/admin.css') ?>">
