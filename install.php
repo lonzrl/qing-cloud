@@ -117,14 +117,14 @@ if ($step === '2' && $allOk) {
                     . "    'timezone'  => 'Asia/Shanghai',\n"
                     . "]);\n\n"
                     . "define('LY_TIMEZONE', 'Asia/Shanghai');\n"
-                    . "define('LY_VERSION', '2.3.0');\n";
+                    . "define('LY_VERSION', '2.3.1');\n";
 
                 if (file_put_contents($configFile, $tpl) === false) {
                     throw new RuntimeException('无法写入 config/config.php，请检查目录权限');
                 }
             } elseif (is_file($configFile)) {
                 $cfg = (string)file_get_contents($configFile);
-                $cfg = preg_replace("/define\('LY_VERSION',\s*'[^']*'\);/", "define('LY_VERSION', '2.3.0');", $cfg);
+                $cfg = preg_replace("/define\('LY_VERSION',\s*'[^']*'\);/", "define('LY_VERSION', '2.3.1');", $cfg);
                 @file_put_contents($configFile, $cfg);
             }
 
@@ -132,7 +132,7 @@ if ($step === '2' && $allOk) {
             if (!is_dir(dirname($lockFile))) {
                 @mkdir(dirname($lockFile), 0755, true);
             }
-            @file_put_contents($lockFile, "installed_at=" . date('c') . "\nversion=2.3.0\n");
+            @file_put_contents($lockFile, "installed_at=" . date('c') . "\nversion=2.3.1\n");
 
             $done = true;
             $step = '3';

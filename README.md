@@ -1,6 +1,6 @@
 # 晴云 · MNBT 主机分销 IDC 系统
 
-> 作者：**lonzrl** ｜ 版本：**v2.3.0** ｜ 基于 [LYcloud](https://github.com/xinshoubuwanm16/LYcloud) 二次开发
+> 作者：**lonzrl** ｜ 版本：**v2.3.1** ｜ 基于 [LYcloud](https://github.com/xinshoubuwanm16/LYcloud) 二次开发
 
 晴云是一套面向 MNBT（梦奈宝塔主机系统）上游的 **IDC 主机销售 / 分销系统**：
 用户通过 **CUS 统一用户系统** 登录，选购主机套餐，支付成功后由系统自动调用 MNBT 接口开通主机，
