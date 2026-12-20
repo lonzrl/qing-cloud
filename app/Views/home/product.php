@@ -20,10 +20,7 @@ $limitReached = $limitPerUser > 0 && $currentUser && $limitLeft !== null && $lim
 
 $soldOut = $stockOut || $limitReached;
 
-// 可用支付通道：CUS 积分支付（主）+ 捐赠扫码（可选）
-$pointsReady    = \App\Cus\CusClient::pointsReady();
-$pointsRatio    = \App\Cus\CusClient::pointsPerYuan();
-$pointsEstimate = \App\Cus\CusClient::pointsForAmount((string)$product['price']);
+// 支付方式统一为本站余额（积分需先兑换为余额）
 ?>
 
 <div class="wrap breadcrumb">
@@ -143,39 +140,33 @@ $pointsEstimate = \App\Cus\CusClient::pointsForAmount((string)$product['price'])
                 <input type="hidden" name="product_id" value="<?= (int)$product['id'] ?>">
 
                 <?php if (!$isFree): // 0 元商品无需选择支付方式 ?>
-                <div class="pay-method-title">选择支付方式</div>
+                <div class="pay-method-title">支付方式</div>
                 <div class="pay-methods">
                     <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="points" checked>
+                        <input type="radio" name="pay_channel" value="balance" checked>
                         <span class="pm-box">
-                            <b>CUS 积分支付</b>
-                            <em>约 <?= (int)$pointsEstimate ?> 积分（1 元 = <?= e($pointsRatio) ?> 积分），扣除后自动发货</em>
+                            <b>余额支付</b>
+                            <em>使用本站余额支付；余额不足请先用 CUS 积分兑换</em>
                         </span>
                     </label>
-                    <?php if (!empty($donateReady)): ?>
-                    <label class="pay-method">
-                        <input type="radio" name="pay_channel" value="donate" data-donate-radio>
-                        <span class="pm-box">
-                            <b>捐赠支付（扫码）</b>
-                            <em>支付宝 / 微信收款码付款，人工核验后自动发货</em>
-                        </span>
-                    </label>
-                    <?php endif; ?>
-                    <?php if (!$pointsReady): ?>
-                    <div class="flash flash-warning" style="margin-top:10px">
-                        站点尚未开通 CUS 积分支付，下单后需等待管理员配置完成再付款。
+                    <input type="hidden" name="use_balance" value="1">
+                    <?php
+                    $userBalance = $__auth_user ? \App\Models\BalanceLog::normalize($__auth_user['balance'] ?? '0.00') : '0.00';
+                    $maybeEnough = $__auth_user && bccomp($userBalance, money($product['price']), 2) >= 0;
+                    ?>
+                    <div class="flash <?= $maybeEnough ? 'flash-info' : 'flash-warning' ?>" style="margin-top:10px">
+                        当前余额 ¥<?= money($userBalance) ?>
+                        <?php if (!$maybeEnough): ?>
+                            · 可能不足以支付本商品，<a href="<?= url('user/exchange') ?>">去积分兑换余额 →</a>
+                        <?php else: ?>
+                            · 优惠券抵扣后按实际应付结算
+                        <?php endif; ?>
                     </div>
-                    <?php endif; ?>
                 </div>
                 <?php endif; // !$isFree ?>
 
                 <?php if ($__auth_user): ?>
-                    <?php
-                    $userBalance = \App\Models\BalanceLog::normalize($__auth_user['balance'] ?? '0.00');
-                    $canUseBalance = \App\Models\Setting::balanceEnabled() && bccomp($userBalance, '0', 2) > 0;
-                    $fullyCovered = $canUseBalance && bccomp($userBalance, $product['price'], 2) >= 0;
-                    $couponOn = \App\Models\Setting::couponEnabled();
-                    ?>
+                    <?php $couponOn = \App\Models\Setting::couponEnabled(); ?>
                     <?php if ($couponOn && !$isFree): // 0 元商品无可折金额，不出示优惠券 ?>
                     <div class="coupon-deduct" id="couponBox">
                         <label class="cd-label" for="couponSelect">优惠券</label>
@@ -188,30 +179,8 @@ $pointsEstimate = \App\Cus\CusClient::pointsForAmount((string)$product['price'])
                     </div>
                     <?php endif; ?>
 
-                    <?php if ($canUseBalance && !$isFree): ?>
-                    <div class="balance-deduct">
-                        <label class="bd-check">
-                            <input type="checkbox" name="use_balance" value="1" id="useBalance">
-                            <span class="bd-box">
-                                <b>使用余额抵扣</b>
-                                <em>
-                                    当前余额 ¥<?= money($userBalance) ?>
-                                    <?php if ($fullyCovered): ?>
-                                        · 可全额抵扣，下单后立即发货
-                                    <?php else: ?>
-                                        · 抵扣后需支付 ¥<?= money(bcsub($product['price'], $userBalance, 2)) ?>
-                                    <?php endif; ?>
-                                </em>
-                            </span>
-                        </label>
-                        <div class="bd-note">
-                            <a href="<?= url('user/balance') ?>">充值余额 →</a>
-                        </div>
-                    </div>
-                    <?php endif; ?>
-
                     <button type="submit" class="btn btn-primary btn-block btn-lg" <?= $soldOut ? 'disabled' : '' ?>>
-                        <?= $limitReached ? '已达购买上限' : ($stockOut ? '暂时缺货' : ($isFree ? '免费领取' : '立即购买')) ?>
+                        <?= $limitReached ? '已达购买上限' : ($stockOut ? '暂时缺货' : ($isFree ? '免费领取' : '余额支付并购买')) ?>
                     </button>
                     <?php if ($limitReached): ?>
                         <p class="cd-note" style="margin-top:10px;text-align:center;">
@@ -227,7 +196,7 @@ $pointsEstimate = \App\Cus\CusClient::pointsForAmount((string)$product['price'])
             </form>
 
             <div class="buy-guarantee">
-                <div><?= $isFree ? '0 元商品，免支付直接发货' : 'CUS 积分支付 · 支付后自动发货' ?></div>
+                <div><?= $isFree ? '0 元商品，免支付直接发货' : '余额支付 · 支付后自动发货' ?></div>
                 <div>支付成功后自动发货</div>
                 <div>订单信息永久可查</div>
             </div>

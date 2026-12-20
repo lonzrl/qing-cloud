@@ -24,4 +24,4 @@ define('LY_CONFIG', [
 ]);
 
 define('LY_TIMEZONE', 'Asia/Shanghai');
-define('LY_VERSION', '2.2.0');
+define('LY_VERSION', '2.3.0');

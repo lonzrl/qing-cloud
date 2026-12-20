@@ -8,35 +8,20 @@ $pageTitle = $title ?? $siteName;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffb7c5">
+<meta name="theme-color" content="#ff6a00">
 <title><?= e($pageTitle) ?></title>
 <meta name="keywords" content="<?= e($__site['site_keywords'] ?? '') ?>">
 <meta name="description" content="<?= e($__site['site_description'] ?? '') ?>">
-<link rel="icon" href="<?= asset('favicon.ico') ?>" sizes="any">
+<link rel="icon" type="image/svg+xml" href="<?= asset('assets/img/logo.svg') ?>">
 <link rel="apple-touch-icon" href="<?= asset('assets/img/logo-mark@2x.png') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/app.css') ?>">
-<script>
-/* 主题预设（1.7.11）：必须在 CSS 之后、body 渲染之前同步执行，
-   否则会先闪一下默认樱花粉再跳到蓝白猫娘。
-   优先读访客本地偏好（localStorage.ly_theme），无则跟随系统深色偏好。
-   仅两个值：'sakura'（默认）| 'bluecat' */
-(function () {
-    try {
-        var t = localStorage.getItem('ly_theme');
-        if (t !== 'bluecat' && t !== 'sakura') { t = 'sakura'; }
-        if (t === 'bluecat') {
-            document.documentElement.setAttribute('data-theme', 'bluecat');
-        }
-    } catch (e) { /* 隐私模式下 storage 不可用：保持默认主题 */ }
-})();
-</script>
 </head>
 <body>
 
 <header class="site-header">
     <div class="wrap header-inner">
         <a class="logo" href="<?= url('home/index') ?>">
-            <span class="logo-mark" aria-hidden="true"></span>
+            <img class="logo-img" src="<?= asset('assets/img/logo.svg') ?>" alt="<?= e($siteName) ?>">
             <span class="logo-text"><?= e($siteName) ?></span>
         </a>
 
@@ -45,6 +30,7 @@ $pageTitle = $title ?? $siteName;
             <a href="<?= url('product/list') ?>">全部商品</a>
             <?php if ($__auth_user): ?>
                 <a href="<?= url('order/list') ?>"<?= strpos($_GET['r'] ?? '', 'order') === 0 ? ' class="active"' : '' ?>>我的订单</a>
+                <a href="<?= url('ticket/index') ?>"<?= strpos($_GET['r'] ?? '', 'ticket') === 0 ? ' class="active"' : '' ?>>工单</a>
                 <a href="<?= url('user/coupons') ?>"<?= strpos($_GET['r'] ?? '', 'user/coupons') === 0 ? ' class="active"' : '' ?>>我的优惠券</a>
                 <a href="<?= url('user/balance') ?>"<?= strpos($_GET['r'] ?? '', 'user/') === 0 && strpos($_GET['r'] ?? '', 'user/coupons') !== 0 ? ' class="active"' : '' ?>>个人中心</a>
             <?php endif; ?>
@@ -61,12 +47,6 @@ $pageTitle = $title ?? $siteName;
         </nav>
 
         <div class="header-actions">
-            <button type="button" class="theme-toggle" id="themeToggle"
-                    title="切换主题：樱花粉 / 蓝白猫娘" aria-label="切换主题">
-                <span class="tt-ico tt-ico-sakura" aria-hidden="true">🌸</span>
-                <span class="tt-ico tt-ico-cat" aria-hidden="true">🐱</span>
-                <span class="tt-label" data-theme-label>主题</span>
-            </button>
             <?php if ($__auth_user): ?>
                 <?php if (!empty($__auth_user['avatar'])): ?>
                     <img class="user-avatar" src="<?= e($__auth_user['avatar']) ?>" alt="" referrerpolicy="no-referrer">
@@ -141,7 +121,7 @@ $pageTitle = $title ?? $siteName;
     <div class="wrap footer-grid">
         <div>
             <div class="logo">
-                <span class="logo-mark" aria-hidden="true"></span>
+                <img class="logo-img" src="<?= asset('assets/img/logo.svg') ?>" alt="">
                 <span class="logo-text"><?= e($siteName) ?></span>
             </div>
             <p class="footer-desc">
@@ -191,36 +171,6 @@ $pageTitle = $title ?? $siteName;
     </div>
 </footer>
 
-<script>
-/* 主题切换（1.7.11）：点击在「樱花粉 ⇄ 蓝白猫娘」间切换，写入 localStorage 记忆 */
-(function () {
-    var root = document.documentElement;
-    var btn  = document.getElementById('themeToggle');
-    var lbl  = btn ? btn.querySelector('[data-theme-label]') : null;
-
-    function current() {
-        return root.getAttribute('data-theme') === 'bluecat' ? 'bluecat' : 'sakura';
-    }
-    function syncLabel() {
-        if (lbl) { lbl.textContent = current() === 'bluecat' ? '蓝白猫娘' : '樱花粉'; }
-    }
-    function apply(t) {
-        if (t === 'bluecat') {
-            root.setAttribute('data-theme', 'bluecat');
-        } else {
-            root.removeAttribute('data-theme');
-        }
-        try { localStorage.setItem('ly_theme', t); } catch (e) {}
-        syncLabel();
-    }
-    syncLabel();
-    if (btn) {
-        btn.addEventListener('click', function () {
-            apply(current() === 'bluecat' ? 'sakura' : 'bluecat');
-        });
-    }
-})();
-</script>
 <script src="<?= asset('assets/js/app.js') ?>"></script>
 </body>
 </html>

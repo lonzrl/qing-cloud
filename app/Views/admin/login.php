@@ -13,7 +13,7 @@
 
 <div class="admin-login-card">
     <div class="al-logo">
-        <span class="logo-mark" aria-hidden="true"></span>
+        <img class="logo-img" src="<?= asset('assets/img/logo.svg') ?>" alt="">
         <div>
             <b><?= e($__site['site_name'] ?? '晴云') ?></b>
             <em>管理后台</em>

@@ -8,24 +8,21 @@ use App\Mail\MailService;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
+use App\Models\User;
 
 /**
- * 订单：下单 / 支付（CUS 积分）/ 查看
+ * 订单：下单 / 余额支付 / 查看
  */
 class OrderController extends BaseController
 {
     /**
-     * 当前可用的支付通道：CUS 积分支付 + 捐赠扫码（可选）
+     * 本站仅支持余额支付；CUS 积分需先在「积分兑换」换成本站余额
      *
      * @return string[]
      */
     private function allowedChannels(): array
     {
-        $allowed = ['points'];
-        if (Setting::donateReady()) {
-            $allowed[] = 'donate';
-        }
-        return $allowed;
+        return ['balance'];
     }
 
     /** 下单 */
@@ -35,12 +32,12 @@ class OrderController extends BaseController
         $this->requirePost();
 
         $productId = (int)input('product_id');
-        $channel   = input('pay_channel', 'points');
+        $channel   = input('pay_channel', 'balance');
         $allowed   = $this->allowedChannels();
         if (!in_array($channel, $allowed, true)) {
             $channel = $allowed[0];
         }
-        $useBalance = input('use_balance', '0') === '1';
+        $useBalance = true;
         $userCouponId = (int)input('user_coupon_id', 0);
 
         $product = Product::find($productId);
@@ -78,10 +75,10 @@ class OrderController extends BaseController
         redirect(url('order/pay', ['id' => $order['id']]));
     }
 
-    /** 支付页：CUS 积分支付 / 捐赠扫码 */
+    /** 支付页：余额支付（兼容历史待支付订单） */
     public function pay(): void
     {
-        order_auto_close(); // 用户回到支付页时清理超时订单
+        order_auto_close();
         Auth::requireUser();
         $id = (int)input('id');
         $user = Auth::user();
@@ -91,11 +88,9 @@ class OrderController extends BaseController
             flash_set('danger', '订单不存在');
             redirect(url('order/list'));
         }
-
         if ((int)$order['status'] !== Order::STATUS_PENDING) {
             redirect(url('order/detail', ['id' => $id]));
         }
-
         if (in_array((string)$order['pay_channel'], ['balance', 'free'], true)) {
             redirect(url('order/detail', ['id' => $id]));
         }
@@ -106,63 +101,20 @@ class OrderController extends BaseController
             redirect(url('order/detail', ['id' => $id]));
         }
 
-        $allowed = $this->allowedChannels();
-        $channel = (string)$order['pay_channel'];
-        if (!in_array($channel, $allowed, true)) {
-            $channel = $allowed[0];
-            \App\Database::instance()->update('ly_orders', ['pay_channel' => $channel], 'id=?', [$id]);
-        }
-        if (input('channel') !== '') {
-            $c = input('channel');
-            if (in_array($c, $allowed, true) && $c !== $channel) {
-                $channel = $c;
-                \App\Database::instance()->update('ly_orders', ['pay_channel' => $channel], 'id=?', [$id]);
-            }
+        if ((string)$order['pay_channel'] !== 'balance') {
+            \App\Database::instance()->update('ly_orders', ['pay_channel' => 'balance'], 'id=?', [$id]);
         }
 
-        // ---------- 捐赠扫码：无回调，展示收款码 + 人工核验 ----------
-        if ($channel === 'donate') {
-            $this->view('home/pay', [
-                'order'          => $order,
-                'channel'        => 'donate',
-                'error'          => '',
-                'demoEnabled'    => Setting::demoPayEnabled(),
-                'donateQrAli'    => Setting::donateQr('ali'),
-                'donateQrWechat' => Setting::donateQr('wechat'),
-                'donateDesc'     => Setting::donateDesc(),
-                'title'          => '订单支付 - ' . Setting::get('site_name'),
-            ]);
-            return;
-        }
-
-        // ---------- CUS 积分支付 ----------
-        $pointsRequired = CusClient::pointsForAmount($payAmount);
-        $pointsBalance  = null;
-        $error          = '';
-        $token          = Auth::cusToken();
-
-        if (!CusClient::pointsReady()) {
-            $error = '站点尚未开通 CUS 积分支付，请联系管理员完成「系统设置 → CUS 用户系统 → 积分支付」配置。';
-        } elseif ($token === '') {
-            $error = 'CUS 登录授权已过期，请退出登录后重新授权，再回来支付。';
-        } else {
-            try {
-                $pointsBalance = CusClient::readPoints($token);
-            } catch (\Throwable $e) {
-                $error = '积分查询失败：' . $e->getMessage();
-            }
-        }
+        $balance = User::balanceOf((int)$user['id']);
 
         $this->view('home/pay', [
-            'order'          => $order,
-            'channel'        => 'points',
-            'pointsRequired' => $pointsRequired,
-            'pointsBalance'  => $pointsBalance,
-            'pointsPerYuan'  => CusClient::pointsPerYuan(),
-            'pointsReady'    => CusClient::pointsReady(),
-            'error'          => $error,
-            'demoEnabled'    => Setting::demoPayEnabled(),
-            'title'          => '订单支付 - ' . Setting::get('site_name'),
+            'order'       => $order,
+            'channel'     => 'balance',
+            'payAmount'   => $payAmount,
+            'balance'     => $balance,
+            'enough'      => bccomp($balance, $payAmount, 2) >= 0,
+            'pointsRate'  => CusClient::pointsPerYuan(),
+            'title'       => '订单支付 - ' . Setting::get('site_name'),
         ]);
     }
 
@@ -198,7 +150,7 @@ class OrderController extends BaseController
         redirect(url('order/detail', ['id' => $id]));
     }
 
-    /** 支付状态查询（积分支付为同步扣减，这里只返回本地状态） */
+    /** 支付状态查询（余额支付为同步扣减，这里只返回本地状态） */
     public function queryStatus(): void
     {
         Auth::requireUser();

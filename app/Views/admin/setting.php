@@ -73,8 +73,8 @@ $csrf = \App\Auth::csrfField();
             <label class="radio"><input type="radio" name="cus_register_switch" value="1" <?= $s('cus_register_switch', '1') === '1' ? 'checked' : '' ?>><span>允许前台注册 CUS 账号</span></label>
             <label class="radio"><input type="radio" name="cus_register_switch" value="0" <?= $s('cus_register_switch', '1') !== '1' ? 'checked' : '' ?>><span>关闭注册（仅允许已有账号登录）</span></label>
         </div></div>
-        <div class="form-row"><label>启用积分支付</label><div class="form-control radio-group">
-            <label class="radio"><input type="radio" name="cus_points_switch" value="1" <?= $s('cus_points_switch', '1') === '1' ? 'checked' : '' ?>><span>开启（下单可用 CUS 积分付款）</span></label>
+        <div class="form-row"><label>启用积分功能（签到 / 兑换）</label><div class="form-control radio-group">
+            <label class="radio"><input type="radio" name="cus_points_switch" value="1" <?= $s('cus_points_switch', '1') === '1' ? 'checked' : '' ?>><span>开启（签到发积分、积分可兑换余额）</span></label>
             <label class="radio"><input type="radio" name="cus_points_switch" value="0" <?= $s('cus_points_switch', '1') !== '1' ? 'checked' : '' ?>><span>关闭</span></label>
         </div></div>
         <div class="form-row"><label>积分兑换比例</label><div class="form-control">
@@ -101,7 +101,7 @@ $csrf = \App\Auth::csrfField();
             <label class="radio"><input type="radio" name="checkin_enabled" value="1" <?= $s('checkin_enabled', '1') === '1' ? 'checked' : '' ?>><span>开启</span></label>
             <label class="radio"><input type="radio" name="checkin_enabled" value="0" <?= $s('checkin_enabled', '1') !== '1' ? 'checked' : '' ?>><span>关闭</span></label>
         </div></div>
-        <div class="form-row"><label>单次签到奖励（元）</label><div class="form-control"><input type="text" name="checkin_reward" value="<?= e($s('checkin_reward', '0.10')) ?>"><small>奖励直接进入账户余额并写余额流水；建议 0.01 ~ 5.00。</small></div></div>
+        <div class="form-row"><label>单次签到奖励（积分）</label><div class="form-control"><input type="number" name="checkin_reward_points" min="1" max="100000" value="<?= e($s('checkin_reward_points', '10')) ?>"><small>通过 CUS 管理 API 直接发放到用户积分账户；积分需兑换为余额后才能下单。</small></div></div>
         <div class="form-actions"><button class="btn btn-primary" type="submit">保存设置</button></div>
     </form>
 

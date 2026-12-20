@@ -31,8 +31,8 @@ class Router
             'claimDonate'  => 'OrderController@claimDonate',
         ],
         'pay'           => [
-            'points' => 'PayController@pointsPay',
-            'demo'   => 'PayController@demoPay',
+            'balance' => 'PayController@balancePay',
+            'demo'    => 'PayController@demoPay',
         ],
         'panel'         => ['show' => 'OrderController@panel'],
         'cron'          => ['tick' => 'CronController@tick'],
@@ -40,11 +40,20 @@ class Router
             'balance'      => 'UserController@balance',
             'redeem'       => 'UserController@redeem',
             'checkin'      => 'UserController@checkin',
+            'exchange'     => 'UserController@exchange',
             'profile'      => 'UserController@updateProfile',
             'avatar'       => 'UserController@updateAvatar',
             'coupons'      => 'UserController@coupons',
             'claimCoupon'  => 'UserController@claimCoupon',
             'couponQuote'  => 'UserController@couponQuote',
+        ],
+
+        'ticket'        => [
+            'index'  => 'TicketController@index',
+            'create' => 'TicketController@create',
+            'show'   => 'TicketController@show',
+            'reply'  => 'TicketController@reply',
+            'close'  => 'TicketController@close',
         ],
 
         // 后台
@@ -91,6 +100,13 @@ class Router
             'list' => 'admin\\UserController@listing',
             'toggle' => 'admin\\UserController@toggle',
             'adjustBalance' => 'admin\\UserController@adjustBalance',
+        ],
+        'admin/ticket'      => [
+            'list' => 'admin\\TicketController@listing',
+            'show' => 'admin\\TicketController@show',
+            'reply' => 'admin\\TicketController@reply',
+            'close' => 'admin\\TicketController@close',
+            'reopen' => 'admin\\TicketController@reopen',
         ],
         'admin/redeem'      => [
             'list'        => 'admin\\RedeemController@listing',

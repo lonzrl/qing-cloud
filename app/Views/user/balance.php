@@ -14,8 +14,9 @@ $typeMap = [
     'consume' => ['余额消费',   'out'],
     'refund'  => ['订单退还',   'in'],
     'checkin' => ['每日签到',   'in'],
+    'exchange' => ['积分兑换',  'in'],
 ];
-$checkin    = $checkin ?? ['enabled' => false, 'checked' => false, 'reward' => '0.00', 'streak' => 0, 'days' => 0, 'total' => '0.00'];
+$checkin    = $checkin ?? ['enabled' => false, 'checked' => false, 'reward' => 10, 'streak' => 0, 'days' => 0, 'total' => 0, 'adminReady' => false];
 $profileUser  = $profileUser ?? $__auth_user;
 $profileReady = $profileReady ?? false;
 $profileError = $profileError ?? '';
@@ -86,12 +87,21 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
         </div>
     </div>
 
+    <!-- 积分兑换入口 -->
+    <div class="bal-card points-entry-card">
+        <div>
+            <h2>积分兑换余额</h2>
+            <p class="points-entry-sub">CUS 积分 <b><?= $cusPoints === null ? '—' : (int)$cusPoints ?></b> · 当前余额 <b>¥<?= money($balance) ?></b> · 1 元 = <?= e(\App\Cus\CusClient::pointsPerYuan()) ?> 积分</p>
+        </div>
+        <a class="btn btn-primary" href="<?= url('user/exchange') ?>">去兑换</a>
+    </div>
+
     <!-- 余额总览 -->
     <div class="bal-hero">
         <div class="bal-hero-main">
             <span class="bal-label">账户可用余额</span>
             <div class="bal-amount"><i>¥</i><?= money($balance) ?></div>
-            <p class="bal-tip">余额可用于下单时抵扣订单金额，全额抵扣时无需积分支付、即时自动发货。</p>
+            <p class="bal-tip">余额可用于下单支付订单金额，余额充足时即时自动发货。</p>
         </div>
         <div class="bal-hero-stats">
             <div class="bh-stat">
@@ -115,15 +125,15 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
             <h2>每日签到</h2>
             <span class="bal-card-note">
                 连续签到 <b><?= (int)$checkin['streak'] ?></b> 天 · 累计 <?= (int)$checkin['days'] ?> 天
-                · 已领 ¥<?= money($checkin['total']) ?>
+                · 累计 <?= (int)$checkin['total'] ?> 积分
             </span>
         </div>
 
         <?php if ($checkin['enabled']): ?>
             <div class="checkin-row">
                 <div class="checkin-info">
-                    <p class="checkin-title">每天签到可领取 <b>¥<?= money($checkin['reward']) ?></b> 余额</p>
-                    <p class="checkin-sub">签到奖励直接进入账户余额，可用于下单抵扣。每日 00:00 重置。</p>
+                    <p class="checkin-title">每天签到可领取 <b><?= (int)$checkin['reward'] ?> 积分</b></p>
+                    <p class="checkin-sub">积分通过 CUS 管理接口发放到你的积分账户，可在 <a href="<?= url('user/exchange') ?>">积分兑换</a> 换成本站余额后支付订单。每日 00:00 重置。</p>
                 </div>
                 <button type="button" class="btn btn-primary" id="checkinBtn"
                         <?= $checkin['checked'] ? 'disabled' : '' ?>>
@@ -339,10 +349,7 @@ $totalPages = $perPage > 0 ? (int)ceil($logTotal / $perPage) : 1;
         .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
         .then(function (res) {
             if (res.data && res.data.code === 0) {
-                show('success', res.data.msg + '（当前余额 ¥' + res.data.balance + '）');
-                document.querySelectorAll('[data-balance-slot]').forEach(function (n) {
-                    n.textContent = '¥' + res.data.balance;
-                });
+                show('success', res.data.msg + (res.data.cus_points !== null ? '（当前积分 ' + res.data.cus_points + '）' : ''));
                 btn.textContent = '今日已签到';
                 setTimeout(function () { location.reload(); }, 1200);
             } else {

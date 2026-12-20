@@ -66,7 +66,7 @@ $siteName = $__site['site_name'] ?? '晴云';
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
         </div>
         <h3>支付通道</h3>
-        <p>使用 CUS 统一账号积分支付，积分不足可签到、兑换码充值或余额抵扣。</p>
+        <p>每日签到领取 CUS 积分，兑换为本站余额后即可下单，支付成功自动发货。</p>
     </div>
     <div class="feature">
         <div class="f-icon">
@@ -194,7 +194,7 @@ $siteName = $__site['site_name'] ?? '晴云';
             <div class="flow-item">
                 <div class="flow-num">03</div>
                 <h4>完成支付</h4>
-                <p>选择积分支付，确认后自动扣积分并发货</p>
+                <p>积分兑换余额后使用余额支付，系统自动发货</p>
             </div>
             <div class="flow-item">
                 <div class="flow-num">04</div>

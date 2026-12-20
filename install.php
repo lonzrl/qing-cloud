@@ -10,13 +10,14 @@ $err  = '';
 $done = false;
 
 $configFile = $root . '/config/config.php';
-$installed  = is_file($configFile);
+$lockFile   = $root . '/install/install.lock';
+$installed  = is_file($configFile) || is_file($lockFile);
+$mode       = $installed ? 'upgrade' : 'install';
 
 // ---------- 环境检测 ----------
 $checks = [
     'PHP 版本 >= 7.4'        => version_compare(PHP_VERSION, '7.4.0', '>='),
     'PDO MySQL 扩展'          => extension_loaded('pdo_mysql'),
-    'OpenSSL 扩展（支付宝必需）' => extension_loaded('openssl'),
     'cURL 扩展'               => extension_loaded('curl'),
     'mbstring 扩展'           => extension_loaded('mbstring'),
     'JSON 扩展'               => extension_loaded('json'),
@@ -25,7 +26,7 @@ $checks = [
 ];
 $allOk = !in_array(false, $checks, true);
 
-// ---------- 执行安装 ----------
+// ---------- 执行安装 / 升级 ----------
 if ($step === '2' && $allOk) {
     $dbHost = trim($_POST['db_host'] ?? '127.0.0.1');
     $dbPort = (int)($_POST['db_port'] ?? 3306);
@@ -44,10 +45,9 @@ if ($step === '2' && $allOk) {
         $pointsRatio = '100';
     }
 
+    $isUpgrade = $installed;
     if ($dbName === '' || $dbUser === '') {
         $err = '请填写数据库名称与用户名';
-    } elseif ($adminUser === '' || strlen($adminPass) < 6) {
-        $err = '管理员账号不能为空，密码至少 6 位';
     } else {
         try {
             $pdo = new PDO(
@@ -59,57 +59,157 @@ if ($step === '2' && $allOk) {
             $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . str_replace('`', '', $dbName) . '` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci');
             $pdo->exec('USE `' . str_replace('`', '', $dbName) . '`');
 
-            // 导入表结构
+            // 已有数据或已有安装锁 → 升级模式：只补全，不覆盖
+            $hasData   = table_has_rows($pdo, 'ly_users');
+            $isUpgrade = $installed || $hasData;
+            if (!$isUpgrade && ($adminUser === '' || strlen($adminPass) < 6)) {
+                throw new RuntimeException('全新安装需要填写管理员账号，密码至少 6 位');
+            }
+
+            // 导入表结构：schema 全部为 CREATE TABLE IF NOT EXISTS / INSERT IGNORE
             $sql = file_get_contents(__DIR__ . '/install/schema.sql');
             if ($sql === false) {
                 throw new RuntimeException('无法读取 schema.sql');
             }
             $pdo->exec($sql);
 
-            // 写入管理员
-            $hash = password_hash($adminPass, PASSWORD_BCRYPT, ['cost' => 10]);
-            $stmt = $pdo->prepare('INSERT INTO ly_admins (username,password,real_name,status) VALUES (?,?,?,1)
-                                   ON DUPLICATE KEY UPDATE password=VALUES(password)');
-            $stmt->execute([$adminUser, $hash, '超级管理员']);
+            // 补全历史版本缺失字段
+            ensure_column($pdo, 'ly_checkins', 'points', "ALTER TABLE `ly_checkins` ADD COLUMN `points` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '当次奖励积分' AFTER `reward`");
+            ensure_column($pdo, 'ly_users', 'avatar', "ALTER TABLE `ly_users` ADD COLUMN `avatar` VARCHAR(500) NOT NULL DEFAULT '' COMMENT 'CUS 头像 URL'");
+            ensure_avatar_length($pdo);
 
-            // 更新站点名与 CUS 配置
-            $stmt = $pdo->prepare('INSERT INTO ly_settings (`k`,`v`) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)');
-            $stmt->execute(['site_name', $siteName]);
-            $stmt->execute(['cus_app_url', $cusAppUrl !== '' ? $cusAppUrl : 'https://cus.lonzrl.top']);
-            if ($cusAdminToken !== '') {
-                $stmt->execute(['cus_admin_token', $cusAdminToken]);
-            }
-            $stmt->execute(['cus_points_per_yuan', $pointsRatio]);
+            if (!$isUpgrade) {
+                // 全新安装：创建管理员并应用向导填写项
+                $hash = password_hash($adminPass, PASSWORD_BCRYPT, ['cost' => 10]);
+                $stmt = $pdo->prepare('INSERT INTO ly_admins (username,password,real_name,status) VALUES (?,?,?,1)
+                                       ON DUPLICATE KEY UPDATE password=VALUES(password)');
+                $stmt->execute([$adminUser, $hash, '超级管理员']);
 
-            // 写配置文件
-            if (!is_dir($root . '/config')) {
-                @mkdir($root . '/config', 0755, true);
+                $stmt = $pdo->prepare('INSERT INTO ly_settings (`k`,`v`) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)');
+                $stmt->execute(['site_name', $siteName]);
+                $stmt->execute(['cus_app_url', $cusAppUrl !== '' ? $cusAppUrl : 'https://cus.lonzrl.top']);
+                if ($cusAdminToken !== '') {
+                    $stmt->execute(['cus_admin_token', $cusAdminToken]);
+                }
+                $stmt->execute(['cus_points_per_yuan', $pointsRatio]);
+            } else {
+                // 升级模式：只补空值，绝不覆盖已有内容
+                fill_setting_if_empty($pdo, 'cus_app_url', $cusAppUrl);
+                fill_setting_if_empty($pdo, 'cus_admin_token', $cusAdminToken);
+                fill_setting_if_empty($pdo, 'cus_points_per_yuan', $pointsRatio);
             }
-            $tpl = "<?php\n/**\n * 晴云 配置文件（由安装向导生成）\n */\n\n"
-                . "define('LY_CONFIG', [\n"
-                . "    'db' => [\n"
-                . "        'host'     => " . var_export($dbHost, true) . ",\n"
-                . "        'port'     => " . $dbPort . ",\n"
-                . "        'database' => " . var_export($dbName, true) . ",\n"
-                . "        'username' => " . var_export($dbUser, true) . ",\n"
-                . "        'password' => " . var_export($dbPass, true) . ",\n"
-                . "    ],\n"
-                . "    'base_path' => '',\n"
-                . "    'timezone'  => 'Asia/Shanghai',\n"
-                . "]);\n\n"
-                . "define('LY_TIMEZONE', 'Asia/Shanghai');\n"
-                . "define('LY_VERSION', '2.2.0');\n";
 
-            if (file_put_contents($configFile, $tpl) === false) {
-                throw new RuntimeException('无法写入 config/config.php，请检查目录权限');
+            // 配置文件：全新安装写入；升级模式只更新版本号，保留原配置
+            if (!$isUpgrade) {
+                if (!is_dir($root . '/config')) {
+                    @mkdir($root . '/config', 0755, true);
+                }
+                $tpl = "<?php\n/**\n * 晴云 配置文件（由安装向导生成）\n */\n\n"
+                    . "define('LY_CONFIG', [\n"
+                    . "    'db' => [\n"
+                    . "        'host'     => " . var_export($dbHost, true) . ",\n"
+                    . "        'port'     => " . $dbPort . ",\n"
+                    . "        'database' => " . var_export($dbName, true) . ",\n"
+                    . "        'username' => " . var_export($dbUser, true) . ",\n"
+                    . "        'password' => " . var_export($dbPass, true) . ",\n"
+                    . "    ],\n"
+                    . "    'base_path' => '',\n"
+                    . "    'timezone'  => 'Asia/Shanghai',\n"
+                    . "]);\n\n"
+                    . "define('LY_TIMEZONE', 'Asia/Shanghai');\n"
+                    . "define('LY_VERSION', '2.3.0');\n";
+
+                if (file_put_contents($configFile, $tpl) === false) {
+                    throw new RuntimeException('无法写入 config/config.php，请检查目录权限');
+                }
+            } elseif (is_file($configFile)) {
+                $cfg = (string)file_get_contents($configFile);
+                $cfg = preg_replace("/define\('LY_VERSION',\s*'[^']*'\);/", "define('LY_VERSION', '2.3.0');", $cfg);
+                @file_put_contents($configFile, $cfg);
             }
+
+            // 安装锁
+            if (!is_dir(dirname($lockFile))) {
+                @mkdir(dirname($lockFile), 0755, true);
+            }
+            @file_put_contents($lockFile, "installed_at=" . date('c') . "\nversion=2.3.0\n");
 
             $done = true;
             $step = '3';
         } catch (Throwable $e) {
-            $err = '安装失败：' . $e->getMessage();
+            $err = ($isUpgrade ? '升级失败：' : '安装失败：') . $e->getMessage();
             $step = '2';
         }
+    }
+}
+
+/**
+ * 表是否存在且有数据
+ */
+function table_has_rows(PDO $pdo, string $table): bool
+{
+    try {
+        $n = $pdo->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
+        return (int)$n > 0;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * 字段不存在时补列
+ */
+function ensure_column(PDO $pdo, string $table, string $column, string $ddl): void
+{
+    try {
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS
+                               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $stmt->execute([$table, $column]);
+        if ((int)$stmt->fetchColumn() === 0) {
+            $pdo->exec($ddl);
+        }
+    } catch (Throwable $e) {
+        // 补列失败不阻断整体升级
+    }
+}
+
+/**
+ * 头像字段扩容到 500（旧库为 255，签名 URL 可能被截断）
+ */
+function ensure_avatar_length(PDO $pdo): void
+{
+    try {
+        $stmt = $pdo->prepare('SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $stmt->execute(['ly_users', 'avatar']);
+        $len = $stmt->fetchColumn();
+        if ($len !== false && $len !== null && (int)$len < 500) {
+            $pdo->exec("ALTER TABLE `ly_users` MODIFY `avatar` VARCHAR(500) NOT NULL DEFAULT ''");
+        }
+    } catch (Throwable $e) {
+        // 忽略
+    }
+}
+
+/**
+ * 配置为空时才写入（升级模式保留原值）
+ */
+function fill_setting_if_empty(PDO $pdo, string $key, string $value): void
+{
+    if (trim($value) === '') {
+        return;
+    }
+    try {
+        $stmt = $pdo->prepare('SELECT `v` FROM ly_settings WHERE `k`=? LIMIT 1');
+        $stmt->execute([$key]);
+        $cur = $stmt->fetchColumn();
+        if ($cur === false) {
+            $pdo->prepare('INSERT INTO ly_settings (`k`,`v`) VALUES (?,?)')->execute([$key, $value]);
+        } elseif (trim((string)$cur) === '') {
+            $pdo->prepare('UPDATE ly_settings SET `v`=? WHERE `k`=?')->execute([$value, $key]);
+        }
+    } catch (Throwable $e) {
+        // 忽略
     }
 }
 
@@ -150,21 +250,21 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
 </head>
 <body>
 <div class="box">
-    <h1>晴<span>云</span> 安装向导</h1>
+    <h1>晴<span>云</span> <?= $installed ? '升级向导' : '安装向导' ?></h1>
     <div class="sub">MNBT 主机分销 IDC 系统 · CUS 统一用户 · Nginx + PHP8.2 + MySQL5.7</div>
+    <?php if ($installed): ?>
+        <div class="alert ok" style="background:#0f2e1d;border-color:#14532d;color:#86efac">
+            检测到安装锁，已进入 <b>升级模式</b>：仅补全缺失的数据库表 / 字段 / 配置，原有数据不会被修改或删除。
+        </div>
+    <?php endif; ?>
 
     <div class="steps">
         <div class="<?= $step === '1' ? 'on' : '' ?>">① 环境检测</div>
         <div class="<?= $step === '2' ? 'on' : '' ?>">② 配置数据库</div>
-        <div class="<?= $step === '3' ? 'on' : '' ?>">③ 安装完成</div>
+        <div class="<?= $step === '3' ? 'on' : '' ?>">③ <?= $installed ? '升级完成' : '安装完成' ?></div>
     </div>
 
-    <?php if ($installed && $step !== '3'): ?>
-        <div class="alert err">
-            检测到系统已安装（config/config.php 已存在）。如需重新安装，请先删除该文件。
-        </div>
-        <a class="btn" href="/index.php">进入网站首页</a>
-    <?php elseif ($step === '1'): ?>
+    <?php if ($step === '1'): ?>
         <table>
             <?php foreach ($checks as $name => $pass): ?>
                 <tr>
@@ -178,7 +278,7 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
         <?php endif; ?>
         <form method="get" action="install.php">
             <input type="hidden" name="step" value="2">
-            <button type="submit" <?= $allOk ? '' : 'disabled style="opacity:.5;cursor:not-allowed"' ?>>下一步：配置数据库</button>
+            <button type="submit" <?= $allOk ? '' : 'disabled style="opacity:.5;cursor:not-allowed"' ?>>下一步：<?= $installed ? '配置升级' : '配置数据库' ?></button>
         </form>
     <?php elseif ($step === '2'): ?>
         <?php if ($err): ?><div class="alert err"><?= h($err) ?></div><?php endif; ?>
@@ -212,10 +312,10 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
             <div class="grid2">
                 <div>
                     <label>管理员账号</label>
-                    <input name="admin_user" value="<?= h($_POST['admin_user'] ?? 'admin') ?>">
+                    <input name="admin_user" value="<?= h($_POST['admin_user'] ?? 'admin') ?>" <?= $installed ? '' : 'required' ?>>
                 </div>
                 <div>
-                    <label>管理员密码（≥6位）</label>
+                    <label>管理员密码（<?= $installed ? '升级不改密码，可留空' : '≥6位' ?>）</label>
                     <input name="admin_pass" type="password" value="">
                 </div>
             </div>
@@ -239,11 +339,11 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
                 积分支付只需在 <b>CUS 后台 → API Token</b> 创建带 <code>points:write</code> 的 Token。
             </div>
 
-            <button type="submit">开始安装</button>
+            <button type="submit"><?= $installed ? '开始升级（保留原有数据）' : '开始安装' ?></button>
         </form>
     <?php else: ?>
         <div class="alert ok">
-            安装完成！数据库表结构已导入，管理员账号已创建。
+            <?= $installed ? '升级完成！缺失的表 / 字段 / 配置已补全，原有数据保持不变。' : '安装完成！数据库表结构已导入，管理员账号已创建。' ?>
         </div>
         <div class="tip">
             <strong>安全提示：</strong>安装完成后请删除 <code>install.php</code> 与 <code>install/</code> 目录，避免被他人重复执行安装。<br>

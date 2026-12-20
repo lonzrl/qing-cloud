@@ -21,7 +21,7 @@ class SettingController extends BaseController
         'smtp_username', 'smtp_password', 'smtp_from_email', 'smtp_from_name', 'smtp_timeout',
         'cus_switch', 'cus_app_url', 'cus_register_switch',
         'cus_admin_token', 'cus_points_switch', 'cus_points_per_yuan',
-        'checkin_enabled', 'checkin_reward',
+        'checkin_enabled', 'checkin_reward_points',
         'mnbt_switch', 'mnbt_api_url', 'mnbt_bh', 'mnbt_key', 'mnbt_keye', 'mnbt_vs',
         'mnbt_timeout', 'mnbt_connect_timeout', 'mnbt_max_retry', 'mnbt_default_prefix',
     ];
@@ -182,14 +182,14 @@ class SettingController extends BaseController
         if ($group === 'cus' && isset($data['cus_points_switch']) && $data['cus_points_switch'] === '1') {
             $token = $data['cus_admin_token'] ?? (string)Setting::get('cus_admin_token', '');
             if (trim($token) === '') {
-                flash_set('warning', '积分支付已开启，但 CUS 管理 API Token 尚未填写，用户将无法完成积分支付。'
+                flash_set('warning', '积分功能已开启，但 CUS 管理 API Token 尚未填写，签到与积分兑换将不可用。'
                     . '请到 CUS 后台「API Token」页创建带 points:write 权限的 Token。');
             }
         }
         // ---------- 签到字段规范化 ----------
-        if (isset($data['checkin_reward'])) {
-            $r = \App\Models\BalanceLog::normalize($data['checkin_reward']);
-            $data['checkin_reward'] = bccomp($r, '0.01', 2) < 0 ? '0.10' : $r;
+        if (isset($data['checkin_reward_points'])) {
+            $p = (int)$data['checkin_reward_points'];
+            $data['checkin_reward_points'] = (string)($p > 0 && $p <= 100000 ? $p : 10);
         }
 
         Setting::setMany($data);

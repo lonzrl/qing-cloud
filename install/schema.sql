@@ -12,8 +12,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 --   - cus_uid 为 CUS 用户唯一标识，本站不保存密码
 --   - email 可为空（CUS 未授权 user:email 时为空）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_users`;
-CREATE TABLE `ly_users` (
+CREATE TABLE IF NOT EXISTS `ly_users` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `cus_uid` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'CUS 用户唯一标识 uid',
   `cus_username` VARCHAR(60) NOT NULL DEFAULT '' COMMENT 'CUS 用户名快照',
@@ -35,8 +34,7 @@ CREATE TABLE `ly_users` (
 -- ----------------------------
 -- 管理员表
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_admins`;
-CREATE TABLE `ly_admins` (
+CREATE TABLE IF NOT EXISTS `ly_admins` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `username` VARCHAR(60) NOT NULL,
   `password` VARCHAR(255) NOT NULL,
@@ -52,8 +50,7 @@ CREATE TABLE `ly_admins` (
 -- ----------------------------
 -- 商品分类表
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_categories`;
-CREATE TABLE `ly_categories` (
+CREATE TABLE IF NOT EXISTS `ly_categories` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `name` VARCHAR(60) NOT NULL COMMENT '分类名称',
   `slug` VARCHAR(60) NOT NULL DEFAULT '' COMMENT '英文标识(用于URL/锚点,小写字母数字短横线)',
@@ -70,8 +67,7 @@ CREATE TABLE `ly_categories` (
 -- ----------------------------
 -- 商品表
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_products`;
-CREATE TABLE `ly_products` (
+CREATE TABLE IF NOT EXISTS `ly_products` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `name` VARCHAR(150) NOT NULL COMMENT '商品名称',
   `subtitle` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '副标题',
@@ -106,8 +102,7 @@ CREATE TABLE `ly_products` (
 -- ----------------------------
 -- 库存表(宝塔面板信息)
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_stocks`;
-CREATE TABLE `ly_stocks` (
+CREATE TABLE IF NOT EXISTS `ly_stocks` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `product_id` INT UNSIGNED NOT NULL,
   `panel_url` VARCHAR(255) NOT NULL COMMENT '宝塔面板登录链接',
@@ -128,8 +123,7 @@ CREATE TABLE `ly_stocks` (
 -- ----------------------------
 -- 订单表
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_orders`;
-CREATE TABLE `ly_orders` (
+CREATE TABLE IF NOT EXISTS `ly_orders` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_no` VARCHAR(40) NOT NULL COMMENT '商户订单号',
   `user_id` INT UNSIGNED NOT NULL,
@@ -171,8 +165,7 @@ CREATE TABLE `ly_orders` (
 -- ----------------------------
 -- 系统配置表
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_settings`;
-CREATE TABLE `ly_settings` (
+CREATE TABLE IF NOT EXISTS `ly_settings` (
   `k` VARCHAR(64) NOT NULL,
   `v` TEXT,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -182,8 +175,7 @@ CREATE TABLE `ly_settings` (
 -- ----------------------------
 -- 日志表
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_logs`;
-CREATE TABLE `ly_logs` (
+CREATE TABLE IF NOT EXISTS `ly_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `type` VARCHAR(40) NOT NULL DEFAULT '' COMMENT '类型',
   `message` VARCHAR(500) NOT NULL DEFAULT '',
@@ -197,12 +189,12 @@ CREATE TABLE `ly_logs` (
 -- ----------------------------
 -- 每日签到表（每人每天一条，唯一键防重复）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_checkins`;
-CREATE TABLE `ly_checkins` (
+CREATE TABLE IF NOT EXISTS `ly_checkins` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
   `checkin_date` DATE NOT NULL COMMENT '签到日期',
-  `reward` DECIMAL(10,2) NOT NULL DEFAULT '0.00' COMMENT '当次奖励金额',
+  `reward` DECIMAL(10,2) NOT NULL DEFAULT '0.00' COMMENT '旧版余额奖励（保留兼容）',
+  `points` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT '当次奖励积分',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_user_date` (`user_id`,`checkin_date`),
@@ -212,8 +204,7 @@ CREATE TABLE `ly_checkins` (
 -- ----------------------------
 -- 兑换码表（库中只存 sha256，明文仅在生成时展示一次）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_redeem_codes`;
-CREATE TABLE `ly_redeem_codes` (
+CREATE TABLE IF NOT EXISTS `ly_redeem_codes` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `code_hash` CHAR(64) NOT NULL COMMENT '兑换码 sha256（不存明文）',
   `code_mask` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '掩码，如 LY7K****4TP9',
@@ -236,8 +227,7 @@ CREATE TABLE `ly_redeem_codes` (
 -- ----------------------------
 -- 余额流水表（审计用，任何余额变动都必须落一条）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_balance_logs`;
-CREATE TABLE `ly_balance_logs` (
+CREATE TABLE IF NOT EXISTS `ly_balance_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` INT UNSIGNED NOT NULL,
   `change` DECIMAL(10,2) NOT NULL COMMENT '变动额，正=入账 负=出账',
@@ -257,8 +247,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ----------------------------
 -- 优惠券模板表（后台创建，定义优惠规则）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_coupons`;
-CREATE TABLE `ly_coupons` (
+CREATE TABLE IF NOT EXISTS `ly_coupons` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `name` VARCHAR(80) NOT NULL DEFAULT '' COMMENT '券名称，如「新客立减10元」',
   `code` VARCHAR(20) NOT NULL DEFAULT '' COMMENT '公开券码（仅领券中心需要，后台定向发放可留空）',
@@ -287,8 +276,7 @@ CREATE TABLE `ly_coupons` (
 -- ----------------------------
 -- 优惠券适用商品表（仅 scope=1 指定商品时使用）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_coupon_scopes`;
-CREATE TABLE `ly_coupon_scopes` (
+CREATE TABLE IF NOT EXISTS `ly_coupon_scopes` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `coupon_id` INT UNSIGNED NOT NULL,
   `product_id` INT UNSIGNED NOT NULL,
@@ -300,8 +288,7 @@ CREATE TABLE `ly_coupon_scopes` (
 -- ----------------------------
 -- 用户优惠券表（券包实例：发放/领取后每人一条，可多次持券）
 -- ----------------------------
-DROP TABLE IF EXISTS `ly_user_coupons`;
-CREATE TABLE `ly_user_coupons` (
+CREATE TABLE IF NOT EXISTS `ly_user_coupons` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `coupon_id` INT UNSIGNED NOT NULL,
   `user_id` INT UNSIGNED NOT NULL,
@@ -317,10 +304,43 @@ CREATE TABLE `ly_user_coupons` (
   KEY `idx_order` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户优惠券（券包）';
 
+
+-- ----------------------------
+-- 工单表
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `ly_tickets` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL,
+  `subject` VARCHAR(120) NOT NULL DEFAULT '',
+  `category` VARCHAR(20) NOT NULL DEFAULT 'other' COMMENT 'product/billing/technical/other',
+  `status` TINYINT NOT NULL DEFAULT '0' COMMENT '0待处理 1已回复 2已关闭',
+  `last_reply_by` VARCHAR(10) NOT NULL DEFAULT 'user' COMMENT 'user/admin',
+  `last_reply_at` DATETIME NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_status` (`user_id`,`status`),
+  KEY `idx_status_updated` (`status`,`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单';
+
+-- ----------------------------
+-- 工单回复表（is_admin=1 为管理员回复）
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `ly_ticket_replies` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `ticket_id` INT UNSIGNED NOT NULL,
+  `user_id` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT '管理员回复时为管理员ID',
+  `is_admin` TINYINT NOT NULL DEFAULT '0',
+  `content` TEXT NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_ticket` (`ticket_id`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单回复';
+
 -- ----------------------------
 -- 默认配置
 -- ----------------------------
-INSERT INTO `ly_settings` (`k`,`v`) VALUES
+INSERT IGNORE INTO `ly_settings` (`k`,`v`) VALUES
 ('site_name',        '晴云'),
 ('site_subtitle',    'MNBT 宝塔主机 · 即买即用'),
 ('site_keywords',    '晴云,MNBT主机,宝塔面板,主机分销,云服务器'),
@@ -350,6 +370,7 @@ INSERT INTO `ly_settings` (`k`,`v`) VALUES
 ('cus_points_per_yuan',   '100'),
 ('checkin_enabled',       '1'),
 ('checkin_reward',        '0.10'),
+('checkin_reward_points', '10'),
 ('balance_enabled',       '1'),
 ('redeem_enabled',        '1'),
 ('redeem_min_amount',     '0.01'),

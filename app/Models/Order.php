@@ -176,6 +176,11 @@ class Order
             $freeOrder = $payAmount === '0.00' && bccomp($balancePaid, '0', BalanceLog::SCALE) === 0;
             $payChannel  = $freeOrder ? 'free' : ($pureBalance ? 'balance' : $channel);
 
+            // 本站仅支持余额支付：余额不足时不生成待支付订单，直接提示先兑换积分
+            if ($payChannel === 'balance' && bccomp($payAmount, '0', BalanceLog::SCALE) > 0) {
+                throw new \RuntimeException('余额不足，请先在个人中心使用积分兑换余额后再下单');
+            }
+
             $id = $db->insert('ly_orders', [
                 'order_no'        => $orderNo,
                 'user_id'         => $userId,

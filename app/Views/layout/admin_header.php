@@ -22,7 +22,7 @@ $menu = [
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffb7c5">
+<meta name="theme-color" content="#ff6a00">
 <title><?= e($title ?? '管理后台') ?> - <?= e($siteName) ?> 管理后台</title>
 <link rel="stylesheet" href="<?= asset('assets/css/app.css') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/admin.css') ?>">
@@ -31,7 +31,7 @@ $menu = [
 
 <aside class="admin-sidebar">
     <div class="sidebar-logo">
-        <span class="logo-mark" aria-hidden="true"></span>
+        <img class="sidebar-logo-img" src="<?= asset('assets/img/logo.svg') ?>" alt="">
         <div>
             <b><?= e($siteName) ?></b>
             <em>管理后台 v<?= e(LY_VERSION) ?></em>

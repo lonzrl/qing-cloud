@@ -3,27 +3,23 @@
 namespace App\Controllers;
 
 use App\Auth;
-use App\Cus\CusClient;
-use App\Cus\CusException;
 use App\Database;
 use App\Mail\MailService;
+use App\Models\BalanceLog;
 use App\Models\Order;
 use App\Models\Setting;
+use App\Models\User;
 
 /**
- * 支付：CUS 积分支付 / 演示支付
+ * 支付：本站余额支付 / 演示支付
  *
- * 积分支付为服务端主动扣减：
- *   用户确认 → 管理 API Token 扣减 cus_uid 对应积分 → 本地订单置为已支付并发货
+ * 新订单在下单时即完成余额结算；本控制器主要处理历史待支付订单，
+ * 以及管理员的演示支付。
  */
 class PayController extends BaseController
 {
-    /**
-     * CUS 积分支付
-     *
-     * 防重复扣减：同一订单用 MySQL 命名锁串行化，并在锁内重新检查订单状态。
-     */
-    public function pointsPay(): void
+    /** 余额支付待支付订单 */
+    public function balancePay(): void
     {
         Auth::requireUser();
         $this->requirePost();
@@ -40,42 +36,15 @@ class PayController extends BaseController
             flash_set('warning', '该订单已支付或已关闭');
             redirect(url('order/detail', ['id' => $id]));
         }
-        if (in_array((string)$order['pay_channel'], ['balance', 'free'], true)) {
-            redirect(url('order/detail', ['id' => $id]));
-        }
-        if (!CusClient::pointsReady()) {
-            flash_set('danger', '站点尚未开通 CUS 积分支付，请联系管理员');
-            redirect(url('order/pay', ['id' => $id]));
-        }
 
-        $token = Auth::cusToken();
-        if ($token === '') {
-            flash_set('danger', 'CUS 登录已过期，请重新登录后再支付');
-            redirect(url('order/pay', ['id' => $id]));
-        }
-
-        $uid    = trim((string)($user['cus_uid'] ?? ''));
         $amount = money($order['pay_amount']);
-        $points = CusClient::pointsForAmount($amount);
-        if ($uid === '' || $points <= 0) {
-            flash_set('danger', '订单信息异常，无法使用积分支付');
-            redirect(url('order/pay', ['id' => $id]));
-        }
-
-        // 先查一次积分，余额不足直接返回，避免无效扣减请求
-        try {
-            $balance = CusClient::readPoints($token);
-            if ($balance < $points) {
-                flash_set('danger', '积分不足：本单需要 ' . $points . ' 积分，当前仅有 ' . $balance . ' 积分');
-                redirect(url('order/pay', ['id' => $id]));
-            }
-        } catch (\Throwable $e) {
-            flash_set('danger', '积分查询失败：' . $e->getMessage());
-            redirect(url('order/pay', ['id' => $id]));
+        if (bccomp($amount, '0.01', 2) < 0) {
+            flash_set('warning', '该订单无需支付');
+            redirect(url('order/detail', ['id' => $id]));
         }
 
         $db     = Database::instance();
-        $lock   = 'ly_points_pay_' . $id;
+        $lock   = 'ly_balpay_' . $id;
         $locked = (int)$db->value('SELECT GET_LOCK(?, 5)', [$lock]) === 1;
         if (!$locked) {
             flash_set('warning', '支付处理中，请稍候再试');
@@ -84,80 +53,63 @@ class PayController extends BaseController
 
         $flashType = 'success';
         $flashMsg  = '';
-        $deducted  = false;
+        $debited   = false;
         $refunded  = false;
 
         try {
-            // 锁内重新读取，防止双击 / 并发重复扣积分
             $fresh = Order::find($id);
             if (!$fresh || (int)$fresh['status'] !== Order::STATUS_PENDING) {
                 $flashType = 'warning';
                 $flashMsg  = '订单已支付，无需重复付款';
             } else {
-                $result   = CusClient::deductPoints($uid, $points, '晴云订单支付 ' . $fresh['order_no'], $fresh['order_no']);
-                $deducted = true;
-
-                try {
-                    $tradeNo = 'CUS' . (int)($result['log_id'] ?? 0) . '-' . $fresh['order_no'];
-                    $done    = Order::markPaid($id, $tradeNo, json_encode([
-                        'source'  => 'cus_points',
-                        'points'  => $points,
-                        'balance' => $result['balance'] ?? null,
-                        'log_id'  => $result['log_id'] ?? null,
-                    ], JSON_UNESCAPED_UNICODE));
-                } catch (\Throwable $e) {
-                    // 扣积分成功但发货失败：订单仍未支付时原路退回积分
-                    $check = Order::find($id);
-                    if ($check && (int)$check['status'] === Order::STATUS_PENDING) {
+                $balance = User::balanceOf((int)$user['id']);
+                if (bccomp($balance, $amount, 2) < 0) {
+                    $flashType = 'danger';
+                    $flashMsg  = '余额不足：应付 ¥' . $amount . '，当前余额 ¥' . $balance . '，请先使用积分兑换余额';
+                } else {
+                    $debited = BalanceLog::debit((int)$user['id'], $amount, 'consume', $id, '订单支付 ' . $fresh['order_no']);
+                    if (!$debited) {
+                        $flashType = 'danger';
+                        $flashMsg  = '余额扣款失败，请稍后重试';
+                    } else {
                         try {
-                            CusClient::refundPoints($uid, $points, '订单发货失败退还 ' . $fresh['order_no'], $fresh['order_no'] . '-R');
-                            $refunded = true;
-                        } catch (\Throwable $re) {
-                            log_write('points_refund_failed', '积分退还失败：' . $re->getMessage(), ['order_id' => $id]);
+                            $tradeNo = 'BAL' . date('YmdHis') . random_int(1000, 9999);
+                            $done = Order::markPaid($id, $tradeNo, json_encode(['source' => 'balance'], JSON_UNESCAPED_UNICODE));
+                            if ($done) {
+                                MailService::sendDelivery($id);
+                            }
+                            $flashMsg = '余额支付成功，面板信息已分配。';
+                            log_write('balance_pay_ok', '余额支付成功：' . $fresh['order_no'], ['order_id' => $id, 'amount' => $amount]);
+                        } catch (\Throwable $e) {
+                            $check = Order::find($id);
+                            if ($check && (int)$check['status'] === Order::STATUS_PENDING) {
+                                try {
+                                    BalanceLog::credit((int)$user['id'], $amount, 'refund', $id, '订单支付失败退款 ' . $fresh['order_no']);
+                                    $refunded = true;
+                                } catch (\Throwable $re) {
+                                    log_write('balance_refund_failed', '余额退款失败：' . $re->getMessage(), ['order_id' => $id]);
+                                }
+                            }
+                            throw $e;
                         }
                     }
-                    throw $e;
                 }
-
-                if ($done) {
-                    MailService::sendDelivery($id);
-                }
-                log_write('points_pay_ok', '积分支付成功：' . $fresh['order_no'], [
-                    'order_id' => $id,
-                    'points'   => $points,
-                    'balance'  => $result['balance'] ?? null,
-                ]);
-                $flashMsg = '积分支付成功，已扣除 ' . $points . ' 积分，面板信息已分配。';
             }
-        } catch (CusException $e) {
-            $flashType = 'danger';
-            if ($e->getBizCode() === 3002) {
-                $flashMsg = '积分不足，支付失败：' . $e->getMessage();
-            } elseif ($e->getBizCode() === 1005) {
-                $flashType = 'warning';
-                $flashMsg  = '操作过于频繁，请稍后再试';
-            } else {
-                $flashMsg = '积分支付失败：' . $e->getMessage();
-            }
-            log_write('points_pay_error', $flashMsg, ['order_id' => $id, 'points' => $points]);
         } catch (\Throwable $e) {
             $flashType = 'danger';
-            $flashMsg  = $deducted
-                ? ($refunded ? '发货失败，已自动退回 ' . $points . ' 积分，请稍后重试' : '发货失败，积分可能未退回，请联系客服处理')
-                : '积分支付失败：' . $e->getMessage();
-            log_write('points_pay_error', $flashMsg, ['order_id' => $id]);
+            $flashMsg  = $debited
+                ? ($refunded ? '支付失败，余额已退回，请稍后重试' : '支付失败，余额可能未退回，请联系客服')
+                : '支付失败：' . $e->getMessage();
+            log_write('balance_pay_error', $flashMsg, ['order_id' => $id]);
         } finally {
             $db->value('SELECT RELEASE_LOCK(?)', [$lock]);
         }
 
-        flash_set($flashType, $flashMsg !== '' ? $flashMsg : '支付处理完成');
+        flash_set($flashType, $flashMsg);
         redirect(url('order/detail', ['id' => $id]));
     }
 
-    /**
-     * 演示支付（无外网回调时使用）
-     * 仅在后台开启「演示支付」开关后可用，用于完整演示下单 → 发货链路
-     */
+    /** 演示支付（仅后台开启演示开关时可用） */
     public function demoPay(): void
     {
         if (!Setting::demoPayEnabled()) {
@@ -173,10 +125,6 @@ class PayController extends BaseController
         }
 
         if ((int)$order['status'] !== Order::STATUS_PENDING) {
-            redirect(url('order/detail', ['id' => (int)$order['id']]));
-        }
-        if ((string)$order['pay_channel'] === 'balance') {
-            flash_set('warning', '该订单已通过余额支付完成');
             redirect(url('order/detail', ['id' => (int)$order['id']]));
         }
 

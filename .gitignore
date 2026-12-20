@@ -3,3 +3,4 @@
 /runtime/
 *.log
 .DS_Store
+/install/install.lock

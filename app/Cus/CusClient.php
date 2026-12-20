@@ -286,6 +286,39 @@ class CusClient
         return (array)($res['data'] ?? []);
     }
 
+    /** 管理 API 是否可用（启用 + 站点地址 + 管理 Token） */
+    public static function adminReady(): bool
+    {
+        $c = self::config();
+        return $c['enabled'] && $c['base'] !== '' && $c['admin_token'] !== '';
+    }
+
+    /**
+     * 增加积分（签到 / 补偿，管理 API Token）
+     *
+     * @return array{uid:string,delta:int,balance:int,log_id:int}
+     */
+    public static function addPoints(string $uid, int $points, string $reason, string $refId = ''): array
+    {
+        if ($points <= 0 || $uid === '') {
+            throw new CusException('增加积分参数不合法');
+        }
+        $c = self::config();
+        if ($c['admin_token'] === '') {
+            throw new CusException('未配置 CUS 管理 API Token');
+        }
+        $body = [
+            'uid'    => $uid,
+            'delta'  => $points,
+            'reason' => mb_substr($reason, 0, 100),
+        ];
+        if ($refId !== '') {
+            $body['ref_id'] = mb_substr($refId, 0, 64);
+        }
+        $res = self::post('/api/admin_user_points.php', $body, $c['admin_token']);
+        return (array)($res['data'] ?? []);
+    }
+
     /** 退还积分（发货失败补偿） */
     public static function refundPoints(string $uid, int $points, string $reason, string $refId = ''): array
     {

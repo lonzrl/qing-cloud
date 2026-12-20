@@ -72,7 +72,7 @@ $curIcon  = \App\Models\Category::normalizeIcon((string)$v('icon'));
                     <input type="text" name="color" id="catColorText" value="<?= e($v('color')) ?>" placeholder="留空跟随主题粉，或填 #6fb2e8" maxlength="7" style="max-width:220px">
                     <button type="button" class="btn btn-sm btn-ghost" id="catColorClear">清除</button>
                 </div>
-                <small>留空 = 跟随站点主题樱花粉；填写后该分类的标签与图标会使用此颜色</small>
+                <small>留空 = 跟随站点主题色（橙色）；填写后该分类的标签与图标会使用此颜色</small>
             </div>
         </div>
 
