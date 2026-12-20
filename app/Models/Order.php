@@ -181,7 +181,7 @@ class Order
                 throw new \RuntimeException('余额不足，请先在个人中心使用积分兑换余额后再下单');
             }
 
-            $id = $db->insert('ly_orders', [
+            $orderData = [
                 'order_no'        => $orderNo,
                 'user_id'         => $userId,
                 'product_id'      => (int)$p['id'],
@@ -196,7 +196,12 @@ class Order
                 'pay_channel'     => $payChannel,
                 'status'          => self::STATUS_PENDING,
                 'client_ip'       => client_ip(),
-            ]);
+            ];
+            // 记录下单时的开通节点（升级脚本执行前字段可能不存在）
+            if (MnbtNode::columnExists('ly_orders', 'mnbt_node_id')) {
+                $orderData['mnbt_node_id'] = (int)($p['mnbt_node_id'] ?? 0);
+            }
+            $id = $db->insert('ly_orders', $orderData);
 
             if ($stockId > 0) {
                 Stock::bindOrder($stockId, $id);
@@ -440,12 +445,15 @@ class Order
         $password = self::makeMnbtPassword();
         $error    = '';
         $ok       = false;
+        // 开通节点：优先用下单时的快照，老订单回落到商品当前节点
+        $nodeId   = (int)($order['mnbt_node_id'] ?? 0);
+        if ($nodeId <= 0) {
+            $nodeId = (int)($product['mnbt_node_id'] ?? 0);
+        }
+        $client   = null;
 
         try {
-            $client = new \App\Mnbt\MnbtClient();
-            if (!$client->ready()) {
-                throw new \RuntimeException('MNBT 配置不完整：' . implode('、', $client->missingFields()));
-            }
+            $client = MnbtNode::client($nodeId);
             $client->createHost([
                 'username' => $username,
                 'password' => $password,
@@ -463,7 +471,7 @@ class Order
 
         // ---- 3. 结果落库 ----
         if ($ok) {
-            self::markMnbtDelivered($db, $orderId, $username, $password, $product);
+            self::markMnbtDelivered($db, $orderId, $username, $password, $product, $client);
             log_write('mnbt_deliver_ok', 'MNBT 主机开通成功 ' . $order['order_no'], [
                 'order_id' => $orderId,
                 'username' => $username,
@@ -508,13 +516,13 @@ class Order
         int $orderId,
         string $username,
         string $password,
-        ?array $product
+        ?array $product,
+        ?\App\Mnbt\MnbtClient $client = null
     ): void {
         $now = date('Y-m-d H:i:s');
         $panelUrl = '';
         try {
-            $client = new \App\Mnbt\MnbtClient();
-            $panelUrl = $client->panelHomeUrl();
+            $panelUrl = $client ? $client->panelHomeUrl() : '';
         } catch (\Throwable $e) {
             // 展示地址取不到不影响发货
         }
@@ -1117,8 +1125,15 @@ class Order
             return null;
         }
 
-        $client = \App\Mnbt\MnbtClient::fromSetting();
-        if ($client === null) {
+        $product = Product::find((int)$order['product_id']);
+        $nodeId  = (int)($order['mnbt_node_id'] ?? 0);
+        if ($nodeId <= 0) {
+            $nodeId = (int)($product['mnbt_node_id'] ?? 0);
+        }
+
+        try {
+            $client = MnbtNode::client($nodeId);
+        } catch (\Throwable $e) {
             return null;
         }
 

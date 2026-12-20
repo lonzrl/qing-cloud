@@ -132,6 +132,8 @@ class Router
             'testCusPoints' => 'admin\\SettingController@testCusPoints',
             'testMail' => 'admin\\SettingController@testMail',
             'testMnbt' => 'admin\\SettingController@testMnbt',
+            'mnbtNodeSave' => 'admin\\SettingController@mnbtNodeSave',
+            'mnbtNodeDelete' => 'admin\\SettingController@mnbtNodeDelete',
             'testCus' => 'admin\\SettingController@testCus',
             'uploadDonate' => 'admin\\SettingController@uploadDonate',
             'removeDonate' => 'admin\\SettingController@removeDonate',

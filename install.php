@@ -76,7 +76,10 @@ if ($step === '2' && $allOk) {
             // 补全历史版本缺失字段
             ensure_column($pdo, 'ly_checkins', 'points', "ALTER TABLE `ly_checkins` ADD COLUMN `points` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '当次奖励积分' AFTER `reward`");
             ensure_column($pdo, 'ly_users', 'avatar', "ALTER TABLE `ly_users` ADD COLUMN `avatar` VARCHAR(500) NOT NULL DEFAULT '' COMMENT 'CUS 头像 URL'");
+            ensure_column($pdo, 'ly_products', 'mnbt_node_id', "ALTER TABLE `ly_products` ADD COLUMN `mnbt_node_id` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'MNBT开通节点ID,0=自动选择首个启用节点' AFTER `mnbt_prefix`");
+            ensure_column($pdo, 'ly_orders', 'mnbt_node_id', "ALTER TABLE `ly_orders` ADD COLUMN `mnbt_node_id` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'MNBT开通节点快照' AFTER `mnbt_username`");
             ensure_avatar_length($pdo);
+            migrate_mnbt_nodes($pdo);
 
             if (!$isUpgrade) {
                 // 全新安装：创建管理员并应用向导填写项
@@ -117,14 +120,14 @@ if ($step === '2' && $allOk) {
                     . "    'timezone'  => 'Asia/Shanghai',\n"
                     . "]);\n\n"
                     . "define('LY_TIMEZONE', 'Asia/Shanghai');\n"
-                    . "define('LY_VERSION', '2.4.0');\n";
+                    . "define('LY_VERSION', '2.5.0');\n";
 
                 if (file_put_contents($configFile, $tpl) === false) {
                     throw new RuntimeException('无法写入 config/config.php，请检查目录权限');
                 }
             } elseif (is_file($configFile)) {
                 $cfg = (string)file_get_contents($configFile);
-                $cfg = preg_replace("/define\('LY_VERSION',\s*'[^']*'\);/", "define('LY_VERSION', '2.4.0');", $cfg);
+                $cfg = preg_replace("/define\('LY_VERSION',\s*'[^']*'\);/", "define('LY_VERSION', '2.5.0');", $cfg);
                 @file_put_contents($configFile, $cfg);
             }
 
@@ -132,7 +135,7 @@ if ($step === '2' && $allOk) {
             if (!is_dir(dirname($lockFile))) {
                 @mkdir(dirname($lockFile), 0755, true);
             }
-            @file_put_contents($lockFile, "installed_at=" . date('c') . "\nversion=2.4.0\n");
+            @file_put_contents($lockFile, "installed_at=" . date('c') . "\nversion=2.5.0\n");
 
             $done = true;
             $step = '3';
@@ -188,6 +191,35 @@ function ensure_avatar_length(PDO $pdo): void
         }
     } catch (Throwable $e) {
         // 忽略
+    }
+}
+
+/**
+ * 把旧版单宝塔配置迁移为「默认宝塔」节点（节点表为空时执行一次）
+ * 旧 settings 保留不删，便于回滚；节点表有数据后旧字段不再生效。
+ */
+function migrate_mnbt_nodes(PDO $pdo): void
+{
+    try {
+        $count = (int)$pdo->query('SELECT COUNT(*) FROM ly_mnbt_nodes')->fetchColumn();
+        if ($count > 0) {
+            return;
+        }
+        $pick = static function (PDO $pdo, string $key): string {
+            $stmt = $pdo->prepare('SELECT `v` FROM ly_settings WHERE `k`=? LIMIT 1');
+            $stmt->execute([$key]);
+            $v = $stmt->fetchColumn();
+            return $v === false ? '' : trim((string)$v);
+        };
+        $bh   = $pick($pdo, 'mnbt_bh');
+        $keye = $pick($pdo, 'mnbt_keye');
+        if ($bh === '' || $keye === '') {
+            return;
+        }
+        $pdo->prepare('INSERT INTO ly_mnbt_nodes (`name`,`mn_bh`,`mn_keye`,`status`,`sort`) VALUES (?,?,?,1,0)')
+            ->execute(['默认宝塔', $bh, $keye]);
+    } catch (Throwable $e) {
+        // 迁移失败不阻断安装/升级
     }
 }
 

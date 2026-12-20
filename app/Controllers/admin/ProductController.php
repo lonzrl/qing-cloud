@@ -60,7 +60,7 @@ class ProductController extends BaseController
             $type = 2;
         }
 
-        return [
+        $spec = [
             'mnbt_prefix'  => $prefix,
             'mnbt_webdx'   => max(0, min(1048576, (int)input('mnbt_webdx', 0))),
             'mnbt_sqldx'   => max(0, min(1048576, (int)input('mnbt_sqldx', 0))),
@@ -68,6 +68,17 @@ class ProductController extends BaseController
             'mnbt_type'    => $type,
             'mnbt_ymbds'   => max(0, min(9999, (int)input('mnbt_ymbds', 0))),
         ];
+
+        // 开通节点（0 = 自动选择首个启用节点）；升级脚本执行前字段可能不存在
+        if (\App\Models\MnbtNode::columnExists('ly_products', 'mnbt_node_id')) {
+            $nodeId = max(0, (int)input('mnbt_node_id', 0));
+            if ($nodeId > 0 && !\App\Models\MnbtNode::find($nodeId)) {
+                $nodeId = 0;
+            }
+            $spec['mnbt_node_id'] = $nodeId;
+        }
+
+        return $spec;
     }
 
     public function form(): void
@@ -85,6 +96,8 @@ class ProductController extends BaseController
             'categories' => \App\Models\Category::all(false),
             'mnbtReady' => \App\Models\Setting::mnbtConfigured(),
             'mnbtDefaultPrefix' => (string)\App\Models\Setting::get('mnbt_default_prefix', 'ly'),
+            'mnbtNodes' => \App\Models\MnbtNode::options(),
+            'mnbtNodeTableReady' => \App\Models\MnbtNode::tableExists(),
             'title'     => $product ? '编辑商品' : '添加商品',
         ]);
     }
@@ -137,6 +150,11 @@ class ProductController extends BaseController
 
         // MNBT 交付方式的必要校验：接口未配置时不允许直接上架，否则买家付款后开不出主机
         if ((int)$data['deliver_mode'] === Product::DELIVER_MNBT) {
+            $nodeId = (int)input('mnbt_node_id', 0);
+            if ($nodeId > 0 && !\App\Models\MnbtNode::find($nodeId)) {
+                flash_set('danger', '所选 MNBT 宝塔节点不存在或已被删除，请重新选择');
+                redirect(url('admin/product/form', $id > 0 ? ['id' => $id] : []));
+            }
             if (!\App\Models\Setting::mnbtConfigured()) {
                 flash_set('danger', '该商品选择了「MNBT 实时开通」，但 MNBT 接口尚未配置或未启用。'
                     . '请先前往「系统设置 → MNBT对接」完成配置并测试连接，否则买家付款后将无法自动开通主机。');

@@ -5,6 +5,8 @@
  * @var array $categories
  * @var bool  $mnbtReady
  * @var string $mnbtDefaultPrefix
+ * @var array $mnbtNodes 节点 id => 显示名
+ * @var bool  $mnbtNodeTableReady
  */
 $isEdit = !empty($product);
 $v = function (string $key, string $default = '') use ($product) {
@@ -101,6 +103,24 @@ $mode = \App\Models\Product::normalizeDeliverMode((int)$v('deliver_mode', '1'));
         </div>
 
         <div id="mnbtBox" class="mnbt-box" style="<?= $mode === \App\Models\Product::DELIVER_MNBT ? '' : 'display:none' ?>">
+            <div class="form-row">
+                <label>开通节点</label>
+                <div class="form-control">
+                    <select name="mnbt_node_id">
+                        <option value="0"<?= (int)$v('mnbt_node_id', '0') === 0 ? ' selected' : '' ?>>自动选择（排序第一的启用节点）</option>
+                        <?php foreach ($mnbtNodes as $nid => $nlabel): ?>
+                            <option value="<?= (int)$nid ?>"<?= (int)$v('mnbt_node_id', '0') === (int)$nid ? ' selected' : '' ?>><?= e($nlabel) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <small>支付成功后在该宝塔节点开通主机；可到「系统设置 → MNBT 对接」新增或管理多个宝塔。</small>
+                    <?php if (!$mnbtNodeTableReady): ?>
+                        <small class="text-danger">数据库尚未升级：请先访问 install.php 进入升级模式，补全宝塔节点表与字段。</small>
+                    <?php elseif (!$mnbtNodes): ?>
+                        <small style="color:#d46b08">尚未添加宝塔节点，将使用系统设置中的旧版默认宝塔配置。</small>
+                    <?php endif; ?>
+                </div>
+            </div>
+
             <div class="form-row">
                 <label>主机账号前缀</label>
                 <div class="form-control">

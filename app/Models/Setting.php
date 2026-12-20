@@ -140,16 +140,15 @@ class Setting
 
     /**
      * MNBT 配置是否可用于开通主机
-     * 需同时满足：开关打开 + 接口地址/宝塔编号/API密钥/调用密钥齐全
+     * 需同时满足：开关打开 + 接口地址/API密钥齐全 + 至少一个宝塔节点可用
      */
     public static function mnbtConfigured(): bool
     {
         $c = self::mnbt();
-        return $c['switch']
-            && trim($c['api_url']) !== ''
-            && trim($c['mn_bh']) !== ''
-            && trim($c['mn_key']) !== ''
-            && trim($c['mn_keye']) !== '';
+        if (!$c['switch'] || trim($c['api_url']) === '' || trim($c['mn_key']) === '') {
+            return false;
+        }
+        return MnbtNode::hasUsableNode();
     }
 
     /** 单笔订单自动开通的最大尝试次数（首次 + 重试） */

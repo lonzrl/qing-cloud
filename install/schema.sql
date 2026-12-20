@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS `ly_products` (
   `auto_deliver` TINYINT NOT NULL DEFAULT '1' COMMENT '1自动发货 0手动发货',
   `deliver_mode` TINYINT NOT NULL DEFAULT '1' COMMENT '交付方式 1库存池卡密 2MNBT实时开通 3人工发货',
   `mnbt_prefix` VARCHAR(16) NOT NULL DEFAULT '' COMMENT 'MNBT主机账号前缀(订单号后缀自动拼接)',
+  `mnbt_node_id` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT 'MNBT开通节点ID,0=自动选择首个启用节点',
   `mnbt_webdx` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT 'MNBT网页空间MB',
   `mnbt_sqldx` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT 'MNBT数据库空间MB',
   `mnbt_sizemax` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT 'MNBT月流量GB',
@@ -98,6 +99,22 @@ CREATE TABLE IF NOT EXISTS `ly_products` (
   KEY `idx_status_sort` (`status`,`sort`),
   KEY `idx_category` (`category_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品';
+
+-- ----------------------------
+-- MNBT 宝塔节点表（一个 MNBT 站点可绑定多个宝塔）
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `ly_mnbt_nodes` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(80) NOT NULL DEFAULT '' COMMENT '节点名称',
+  `mn_bh` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '宝塔编号 mn_bh',
+  `mn_keye` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '宝塔调用密钥 mn_keye',
+  `status` TINYINT NOT NULL DEFAULT '1' COMMENT '1启用 0停用',
+  `sort` INT NOT NULL DEFAULT '0' COMMENT '排序,越大越靠前',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_status_sort` (`status`,`sort`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MNBT宝塔节点';
 
 -- ----------------------------
 -- 库存表(宝塔面板信息)
@@ -147,6 +164,7 @@ CREATE TABLE IF NOT EXISTS `ly_orders` (
   `deliver_tries` TINYINT UNSIGNED NOT NULL DEFAULT '0' COMMENT '自动开通尝试次数',
   `deliver_error` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次开通失败原因',
   `mnbt_username` VARCHAR(120) NOT NULL DEFAULT '' COMMENT 'MNBT主机账号快照',
+  `mnbt_node_id` INT UNSIGNED NOT NULL DEFAULT '0' COMMENT 'MNBT开通节点快照',
   `expire_at` DATETIME NULL DEFAULT NULL COMMENT '到期时间(支付时间+有效期),NULL=永久',
   `reminded_at` DATETIME NULL DEFAULT NULL COMMENT '到期提醒邮件发送时间,NULL=未提醒',
   `disposed_at` DATETIME NULL DEFAULT NULL COMMENT '管理员标记已删机时间',

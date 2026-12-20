@@ -24,6 +24,9 @@ $s = function (string $k, string $d = '') use ($settings): string {
     return (string)($settings[$k] ?? $d);
 };
 $csrf = \App\Auth::csrfField();
+$mnbtNodes = $mnbtNodes ?? [];
+$mnbtEditNode = $mnbtEditNode ?? null;
+$mnbtNodeTableReady = $mnbtNodeTableReady ?? true;
 ?>
 <div class="card">
     <div class="card-head"><h3>系统设置</h3></div>
@@ -184,16 +187,14 @@ $csrf = \App\Auth::csrfField();
     <form method="post" action="<?= url('admin/setting/save') ?>" class="form-horizontal">
         <?= $csrf ?><input type="hidden" name="group" value="mnbt">
         <div class="flash <?= $mnbtReady ? 'flash-success' : 'flash-warning' ?>" style="margin:0 22px 16px;">
-            <?= $mnbtReady ? 'MNBT 接口已就绪，MNBT 商品可在支付后自动开通主机。' : 'MNBT 未配置完整；配置后即可对接上游实现主机分销自动开通。' ?>
+            <?= $mnbtReady ? 'MNBT 接口已就绪，MNBT 商品可在支付后自动开通主机。' : 'MNBT 未配置完整；配置接口与宝塔节点后即可对接上游实现主机分销自动开通。' ?>
         </div>
         <div class="form-row"><label>启用 MNBT</label><div class="form-control radio-group">
             <label class="radio"><input type="radio" name="mnbt_switch" value="1" <?= $s('mnbt_switch', '0') === '1' ? 'checked' : '' ?>><span>开启</span></label>
             <label class="radio"><input type="radio" name="mnbt_switch" value="0" <?= $s('mnbt_switch', '0') !== '1' ? 'checked' : '' ?>><span>关闭</span></label>
         </div></div>
-        <div class="form-row"><label>接口地址</label><div class="form-control"><input type="text" name="mnbt_api_url" value="<?= e($s('mnbt_api_url')) ?>" placeholder="https://mnbt.example.com"><small>填写站点根地址即可，系统会自动拼接 /api/api.php。</small></div></div>
-        <div class="form-row"><label>宝塔编号 mn_bh</label><div class="form-control"><input type="text" name="mnbt_bh" value="<?= e($s('mnbt_bh')) ?>"></div></div>
-        <div class="form-row"><label>API 密钥 mn_key</label><div class="form-control"><input type="text" name="mnbt_key" value="" placeholder="<?= $s('mnbt_key') !== '' ? '已设置，留空不修改' : '请输入 API 密钥' ?>"></div></div>
-        <div class="form-row"><label>调用密钥 mn_keye</label><div class="form-control"><input type="text" name="mnbt_keye" value="" placeholder="<?= $s('mnbt_keye') !== '' ? '已设置，留空不修改' : '请输入调用密钥' ?>"></div></div>
+        <div class="form-row"><label>接口地址</label><div class="form-control"><input type="text" name="mnbt_api_url" value="<?= e($s('mnbt_api_url')) ?>" placeholder="https://mnbt.example.com"><small>填写 MNBT 站点根地址即可，系统会自动拼接 /api/api.php。</small></div></div>
+        <div class="form-row"><label>API 密钥 mn_key</label><div class="form-control"><input type="text" name="mnbt_key" value="" placeholder="<?= $s('mnbt_key') !== '' ? '已设置，留空不修改' : '请输入 API 密钥' ?>"><small>MNBT 系统设置中的全局 API 密钥，所有宝塔节点共用。</small></div></div>
         <div class="form-row"><label>接口版本 mn_vs</label><div class="form-control"><input type="text" name="mnbt_vs" value="<?= e($s('mnbt_vs', '16')) ?>"><small>不填版本号时一般为 16；若上游版本为 1.82 请填 182。</small></div></div>
         <div class="form-row"><label>超时 / 重试</label><div class="form-control">
             <input type="number" name="mnbt_timeout" min="5" max="60" value="<?= e($s('mnbt_timeout', '15')) ?>" style="width:110px" title="请求超时">
@@ -208,6 +209,96 @@ $csrf = \App\Auth::csrfField();
         </div>
         <div class="test-result" id="mnbtTestResult"></div>
     </form>
+
+    <div class="node-block">
+        <div class="node-block-head">
+            <div>
+                <h4>宝塔节点</h4>
+                <p>一个 MNBT 站点可绑定多个宝塔；每个节点填写宝塔编号 mn_bh 与调用密钥 mn_keye，商品编辑时可选择开通到哪个节点。</p>
+            </div>
+        </div>
+
+        <?php if (!$mnbtNodeTableReady): ?>
+            <div class="flash flash-danger" style="margin:0 22px 16px;">
+                数据库尚未升级：请先访问 <b>install.php</b> 进入升级模式，系统会自动创建宝塔节点表并补全商品 / 订单字段。
+            </div>
+        <?php endif; ?>
+
+        <div class="table-wrap" style="padding:0 22px">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>节点名称</th>
+                        <th>宝塔编号 mn_bh</th>
+                        <th>调用密钥</th>
+                        <th>状态</th>
+                        <th>排序</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php if (!$mnbtNodes): ?>
+                    <tr><td colspan="6" class="table-empty">尚未添加宝塔节点</td></tr>
+                <?php else: foreach ($mnbtNodes as $n):
+                    $nid = (int)$n['id'];
+                    $isLegacy = \App\Models\MnbtNode::isLegacy($n);
+                ?>
+                    <tr>
+                        <td><b><?= e($n['name'] !== '' ? $n['name'] : ('宝塔 #' . $nid)) ?></b><?= $isLegacy ? ' <span class="badge badge-info">旧版配置</span>' : '' ?></td>
+                        <td class="mono"><?= e($n['mn_bh']) ?></td>
+                        <td><?= trim((string)$n['mn_keye']) !== '' ? '<span class="badge badge-ok">已设置</span>' : '<span class="badge badge-danger">未设置</span>' ?></td>
+                        <td><?= (int)($n['status'] ?? 1) === 1 ? '<span class="badge badge-ok">启用</span>' : '<span class="badge">停用</span>' ?></td>
+                        <td class="mono"><?= (int)($n['sort'] ?? 0) ?></td>
+                        <td>
+                            <?php if (!$isLegacy): ?>
+                                <a class="btn btn-sm btn-ghost" href="<?= url('admin/setting/index', ['tab' => 'mnbt', 'edit' => $nid]) ?>">编辑</a>
+                                <button type="button" class="btn btn-sm btn-ghost js-node-test" data-id="<?= $nid ?>">测试</button>
+                                <form method="post" action="<?= url('admin/setting/mnbtNodeDelete') ?>" style="display:inline" onsubmit="return confirm('确定删除该宝塔节点？使用该节点的商品将回落到自动选择。')">
+                                    <?= $csrf ?><input type="hidden" name="id" value="<?= $nid ?>">
+                                    <button class="btn btn-sm btn-ghost text-danger" type="submit">删除</button>
+                                </form>
+                            <?php else: ?>
+                                <span class="muted">保存为节点后可编辑</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; endif; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <?php if ($mnbtNodeTableReady): ?>
+        <form method="post" action="<?= url('admin/setting/mnbtNodeSave') ?>" class="form-horizontal node-form">
+            <?= $csrf ?>
+            <input type="hidden" name="id" value="<?= $mnbtEditNode ? (int)$mnbtEditNode['id'] : 0 ?>">
+            <div class="node-form-head"><?= $mnbtEditNode ? '编辑节点 #' . (int)$mnbtEditNode['id'] : '添加宝塔节点' ?></div>
+            <div class="form-row"><label>节点名称</label><div class="form-control">
+                <input type="text" name="name" maxlength="80" value="<?= e($mnbtEditNode['name'] ?? '') ?>" placeholder="例如：香港宝塔 / 默认宝塔">
+            </div></div>
+            <div class="form-row"><label>宝塔编号 mn_bh <em>*</em></label><div class="form-control">
+                <input type="text" name="mn_bh" maxlength="64" value="<?= e($mnbtEditNode['mn_bh'] ?? '') ?>" placeholder="MNBT 后台宝塔列表中查看">
+            </div></div>
+            <div class="form-row"><label>调用密钥 mn_keye</label><div class="form-control">
+                <input type="text" name="mn_keye" maxlength="255" value="" placeholder="<?= $mnbtEditNode && trim((string)($mnbtEditNode['mn_keye'] ?? '')) !== '' ? '已设置，留空不修改' : '请输入该宝塔的调用密钥' ?>">
+                <small>每个宝塔有独立的调用密钥；编辑时留空表示不修改。</small>
+            </div></div>
+            <div class="form-row"><label>状态 / 排序</label><div class="form-control radio-group" style="align-items:center">
+                <label class="radio"><input type="radio" name="status" value="1" <?= (int)($mnbtEditNode['status'] ?? 1) === 1 ? 'checked' : '' ?>><span>启用</span></label>
+                <label class="radio"><input type="radio" name="status" value="0" <?= (int)($mnbtEditNode['status'] ?? 1) === 0 ? 'checked' : '' ?>><span>停用</span></label>
+                <input type="number" name="sort" min="0" max="99999" value="<?= (int)($mnbtEditNode['sort'] ?? 0) ?>" style="width:110px;margin-left:12px" title="排序，越大越靠前">
+                <small style="margin:0 0 0 8px">排序越大越靠前，自动选择时使用第一个启用节点。</small>
+            </div></div>
+            <div class="form-actions">
+                <button class="btn btn-primary" type="submit"><?= $mnbtEditNode ? '保存节点' : '添加节点' ?></button>
+                <button class="btn btn-ghost" type="button" id="btnTestNode">测试连接</button>
+                <?php if ($mnbtEditNode): ?>
+                    <a class="btn btn-ghost" href="<?= url('admin/setting/index', ['tab' => 'mnbt']) ?>">取消编辑</a>
+                <?php endif; ?>
+            </div>
+            <div class="test-result" id="nodeTestResult"></div>
+        </form>
+        <?php endif; ?>
+    </div>
     <?php endif; ?>
 </div>
 
@@ -227,6 +318,15 @@ $csrf = \App\Auth::csrfField();
 .test-result{margin:0 22px 18px;display:none;font-size:13px;padding:10px 12px;border-radius:8px}
 .test-result.show{display:block}
 .mnbt-box{background:#f8fafc;border-top:1px dashed #e5e6eb;border-bottom:1px dashed #e5e6eb;margin-bottom:8px}
+.node-block{border-top:1px solid #eef0f4;margin-top:6px;padding-top:18px}
+.node-block-head{padding:0 22px 12px}
+.node-block-head h4{font-size:15px;margin:0 0 6px;color:#1d2129}
+.node-block-head p{margin:0;color:#86909c;font-size:12.5px;line-height:1.7}
+.node-block .data-table{font-size:13px}
+.node-block .data-table td{vertical-align:middle}
+.node-block .data-table .btn-sm{padding:4px 10px;font-size:12px}
+.node-form{border-top:1px dashed #e5e6eb;margin-top:16px;padding-top:4px}
+.node-form-head{padding:14px 22px 0;font-size:14px;font-weight:600;color:#1d2129}
 .ops-details{display:inline-block;margin-top:6px}
 .ops-form{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .ops-form input{padding:6px 8px;border:1px solid #d9dde5;border-radius:6px;font-size:12px;width:130px}
@@ -277,11 +377,35 @@ $csrf = \App\Auth::csrfField();
     if (mnbtBtn) mnbtBtn.addEventListener('click', function () {
         var form = mnbtBtn.closest('form');
         var params = { _token: csrf };
-        ['mnbt_api_url','mnbt_bh','mnbt_key','mnbt_keye','mnbt_vs','mnbt_timeout','mnbt_connect_timeout'].forEach(function (n) {
+        ['mnbt_api_url','mnbt_key','mnbt_vs','mnbt_timeout','mnbt_connect_timeout'].forEach(function (n) {
             var el = form.querySelector('[name=' + n + ']');
             if (el) params[n] = el.value;
         });
         call('<?= url('admin/setting/testMnbt') ?>', params, document.getElementById('mnbtTestResult'));
+    });
+
+    var nodeForm = document.querySelector('.node-form');
+    var nodeTestBtn = document.getElementById('btnTestNode');
+    if (nodeTestBtn && nodeForm) nodeTestBtn.addEventListener('click', function () {
+        var params = { _token: csrf };
+        ['id','mn_bh','mn_keye'].forEach(function (n) {
+            var el = nodeForm.querySelector('[name=' + n + ']');
+            if (el) params[n === 'id' ? 'node_id' : n] = el.value;
+        });
+        // 节点表单测试时沿用全局表单里尚未保存的接口地址 / API 密钥
+        ['mnbt_api_url','mnbt_key','mnbt_vs'].forEach(function (n) {
+            var el = document.querySelector('.form-horizontal [name=' + n + ']');
+            if (el) params[n] = el.value;
+        });
+        call('<?= url('admin/setting/testMnbt') ?>', params, document.getElementById('nodeTestResult'));
+    });
+
+    var nodeBox = document.getElementById('mnbtTestResult');
+    Array.prototype.forEach.call(document.querySelectorAll('.js-node-test'), function (btn) {
+        btn.addEventListener('click', function () {
+            call('<?= url('admin/setting/testMnbt') ?>', { _token: csrf, node_id: btn.getAttribute('data-id') }, nodeBox);
+            if (nodeBox) nodeBox.scrollIntoView({ block: 'nearest' });
+        });
     });
 
     var mailBtn = document.getElementById('btnTestMail');

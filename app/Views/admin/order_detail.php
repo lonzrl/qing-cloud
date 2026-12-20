@@ -73,6 +73,7 @@ $dmText = \App\Models\Product::DELIVER_TEXT[
             <?php endif; ?>
         </td></tr>
         <tr><td>主机账号</td><td class="mono"><?= e($order['mnbt_username'] ?: '—') ?></td></tr>
+        <tr><td>开通节点</td><td><?= e(\App\Models\MnbtNode::label((int)($order['mnbt_node_id'] ?? 0))) ?></td></tr>
         <tr><td>主机规格</td><td><?= e($product ? \App\Models\Product::mnbtSpecText($product) : '—') ?>
             <small class="text-muted">（<?= e($product ? \App\Models\Product::mnbtTypeText($product) : '—') ?>）</small>
         </td></tr>

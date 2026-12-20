@@ -47,10 +47,18 @@ class SettingController extends BaseController
     {
         Auth::requireAdmin();
 
+        // 旧版单宝塔配置自动转为节点（仅节点表为空时执行一次）
+        \App\Models\MnbtNode::migrateLegacy();
+
+        $editId = (int)($_GET['edit'] ?? 0);
+
         $this->adminView('admin/setting', [
             'settings'      => Setting::all(),
             'smtpReady'     => Setting::smtpConfigured(),
             'mnbtReady'     => Setting::mnbtConfigured(),
+            'mnbtNodes'     => \App\Models\MnbtNode::all(false),
+            'mnbtEditNode'  => $editId > 0 ? \App\Models\MnbtNode::find($editId) : null,
+            'mnbtNodeTableReady' => \App\Models\MnbtNode::tableExists(),
             'donateReady'   => Setting::donateReady(),
             'cusReady'      => \App\Cus\CusClient::configured(),
             'pointsReady'   => \App\Cus\CusClient::pointsReady(),
@@ -150,9 +158,14 @@ class SettingController extends BaseController
         }
         if ($group === 'mnbt' && isset($data['mnbt_switch']) && $data['mnbt_switch'] === '1') {
             // 开启但关键项缺失：明确提醒，避免商品配好了却开不出来
-            if (!$this->mnbtFieldsComplete($data)) {
-                flash_set('warning', 'MNBT 已开启，但接口地址 / 宝塔编号 / API 密钥 / 宝塔调用密钥 尚未填写完整，'
+            $apiUrl = trim((string)($data['mnbt_api_url'] ?? Setting::get('mnbt_api_url', '')));
+            $apiKey = trim((string)($data['mnbt_key'] ?? Setting::get('mnbt_key', '')));
+            if ($apiUrl === '' || $apiKey === '') {
+                flash_set('warning', 'MNBT 已开启，但接口地址 / API 密钥尚未填写完整，'
                     . '此时商品无法自动开通主机。请补齐后点击「测试连接」确认可用。');
+            } elseif (!\App\Models\MnbtNode::hasUsableNode()) {
+                flash_set('warning', 'MNBT 已开启，但还没有可用的宝塔节点。'
+                    . '请在下方的「宝塔节点」中添加 mn_bh 与调用密钥，再为商品选择开通节点。');
             }
         }
 
@@ -302,37 +315,13 @@ class SettingController extends BaseController
     }
 
     /**
-     * 判断提交数据（含已保存值兜底）中 MNBT 关键项是否齐全
-     * 密钥字段留空表示沿用已保存值，此时必须回读数据库判断，不能只看 POST。
-     */
-    private function mnbtFieldsComplete(array $data): bool
-    {
-        $pick = function (string $key) use ($data) {
-            if (array_key_exists($key, $data) && trim((string)$data[$key]) !== '') {
-                return trim((string)$data[$key]);
-            }
-            return trim((string)Setting::get($key, ''));
-        };
-        foreach (['mnbt_api_url', 'mnbt_bh', 'mnbt_key', 'mnbt_keye'] as $k) {
-            if ($pick($k) === '') {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * 合并「表单当前值」与「已保存配置」，得到测试连接实际使用的配置（1.7.12）
+     * 合并「表单当前值」与「已保存配置」，得到测试连接实际使用的配置
      *
-     * 背景：此前「测试连接」只读已保存配置，管理员刚改完表单没点「保存配置」
-     * 就点「测试连接」时，测的仍是旧配置 —— 造成「我明明填对了却测试不通过」的困惑。
-     * 现在前端把表单当前值一并 POST 过来，本方法按以下规则合并：
-     *   · POST 未出现的键        → 沿用已保存值（兼容旧调用方）
-     *   · POST 出现但为空串      → 沿用已保存值（密钥输入框留空 = 不修改）
-     *   · POST 有值              → 规范化后覆盖（api_url 裁剪、mn_vs 去非数字、超时钳制）
+     * 规则：POST 未出现或为空串 → 沿用已保存值（密钥输入框留空 = 不修改）；
+     *       POST 有值 → 规范化后覆盖（api_url 裁剪、mn_vs 去非数字、超时钳制）。
      *
      * @param array $saved Setting::mnbt() 结构
-     * @param array $post  表单片段（mnbt_api_url/mnbt_bh/mnbt_key/mnbt_keye/mnbt_vs/mnbt_timeout/mnbt_connect_timeout）
+     * @param array $post  表单片段
      */
     public static function mergeMnbtFormConfig(array $saved, array $post): array
     {
@@ -347,7 +336,7 @@ class SettingController extends BaseController
             }
             return $u;
         };
-        // mn_vs：仅保留数字（1.82 → 182，与官方「15 代表 v1.5」的拼接约定一致）；无数字回落已保存值
+        // mn_vs：仅保留数字（1.82 → 182）；无数字回落已保存值
         $normVs = static function (string $v) use ($saved): string {
             $d = preg_replace('/\D/', '', $v);
             return $d === '' ? (string)($saved['mn_vs'] ?? '16') : $d;
@@ -360,11 +349,11 @@ class SettingController extends BaseController
 
         $take = static function (string $postKey, string $cfgKey, ?callable $norm = null) use ($post, &$cfg): void {
             if (!array_key_exists($postKey, $post)) {
-                return; // 表单未提交该字段
+                return;
             }
             $v = trim((string)$post[$postKey]);
             if ($v === '') {
-                return; // 留空 = 沿用已保存值（密钥不回显场景）
+                return;
             }
             $cfg[$cfgKey] = $norm ? $norm($v) : $v;
         };
@@ -381,20 +370,115 @@ class SettingController extends BaseController
     }
 
     /**
+     * 保存宝塔节点（新增 / 编辑）
+     */
+    public function mnbtNodeSave(): void
+    {
+        Auth::requireAdmin();
+        $this->requirePost();
+
+        if (!\App\Models\MnbtNode::tableExists()) {
+            flash_set('danger', '数据库尚未升级：请先访问 install.php 进入升级模式，补全宝塔节点表与字段。');
+            redirect(url('admin/setting/index', ['tab' => 'mnbt']));
+        }
+
+        $id   = (int)input('id');
+        $bh   = trim((string)input('mn_bh'));
+        $keye = trim((string)input('mn_keye'));
+
+        if ($bh === '') {
+            flash_set('danger', '宝塔编号 mn_bh 不能为空');
+            redirect(url('admin/setting/index', ['tab' => 'mnbt', 'edit' => $id]));
+        }
+        if ($id <= 0 && $keye === '') {
+            flash_set('danger', '宝塔调用密钥 mn_keye 不能为空');
+            redirect(url('admin/setting/index', ['tab' => 'mnbt']));
+        }
+        if ($id > 0 && !\App\Models\MnbtNode::find($id)) {
+            flash_set('danger', '节点不存在或已被删除');
+            redirect(url('admin/setting/index', ['tab' => 'mnbt']));
+        }
+
+        $data = [
+            'name'    => (string)input('name'),
+            'mn_bh'   => $bh,
+            'mn_keye' => $keye,
+            'status'  => (int)input('status', 1) === 0 ? 0 : 1,
+            'sort'    => (int)input('sort', 0),
+        ];
+
+        if ($id > 0) {
+            \App\Models\MnbtNode::update($id, $data);
+            log_write('mnbt_node_save', '更新 MNBT 宝塔节点 #' . $id, ['mn_bh' => $bh]);
+            flash_set('success', '节点已更新');
+        } else {
+            $id = \App\Models\MnbtNode::create($data);
+            log_write('mnbt_node_save', '新增 MNBT 宝塔节点 #' . $id, ['mn_bh' => $bh]);
+            flash_set('success', '节点已添加，可在商品编辑页选择该节点');
+        }
+
+        redirect(url('admin/setting/index', ['tab' => 'mnbt']));
+    }
+
+    /** 删除宝塔节点 */
+    public function mnbtNodeDelete(): void
+    {
+        Auth::requireAdmin();
+        $this->requirePost();
+
+        $id = (int)input('id');
+        if ($id > 0) {
+            \App\Models\MnbtNode::delete($id);
+            log_write('mnbt_node_delete', '删除 MNBT 宝塔节点 #' . $id);
+            flash_set('success', '节点已删除；已使用该节点的商品会回落到自动选择');
+        }
+        redirect(url('admin/setting/index', ['tab' => 'mnbt']));
+    }
+
+    /**
      * 测试 MNBT 接口连通性
-     * 1.7.12 起：优先使用表单当前值测试（无需先「保存配置」）；
-     * 密钥输入框留空表示沿用已保存密钥。
+     * 支持三种场景：
+     *   · 传 node_id：测试已保存的宝塔节点；
+     *   · 传 mn_bh + mn_keye：测试节点表单里尚未保存的配置；
+     *   · 都不传：测试「自动选择」节点（或旧版单宝塔配置）。
+     * 表单里的接口地址 / API 密钥 / 版本可直接覆盖已保存值（无需先保存）。
      */
     public function testMnbt(): void
     {
         Auth::requireAdmin();
         $this->requirePost();
 
-        $cfg = self::mergeMnbtFormConfig(Setting::mnbt(), [
+        $base = Setting::mnbt();
+        $nodeId = (int)input('node_id', 0);
+        $bh     = trim((string)input('mn_bh'));
+        $keye   = trim((string)input('mn_keye'));
+
+        $node = null;
+        if ($nodeId > 0) {
+            $node = \App\Models\MnbtNode::find($nodeId);
+            if ($node === null) {
+                $this->jsonError('节点不存在或已被删除');
+            }
+        } elseif ($bh === '' && $keye === '') {
+            // 全局「测试连接」：优先测第一个启用节点
+            $node = \App\Models\MnbtNode::find(0);
+        }
+        if ($node !== null) {
+            $base['mn_bh']   = (string)$node['mn_bh'];
+            $base['mn_keye'] = (string)$node['mn_keye'];
+        }
+        if ($bh !== '') {
+            $base['mn_bh'] = $bh;
+        }
+        if ($keye !== '') {
+            $base['mn_keye'] = $keye;
+        }
+
+        $cfg = self::mergeMnbtFormConfig($base, [
             'mnbt_api_url'         => (string)input('mnbt_api_url'),
-            'mnbt_bh'              => (string)input('mnbt_bh'),
+            'mnbt_bh'              => '',
             'mnbt_key'             => (string)input('mnbt_key'),
-            'mnbt_keye'            => (string)input('mnbt_keye'),
+            'mnbt_keye'            => '',
             'mnbt_vs'              => (string)input('mnbt_vs'),
             'mnbt_timeout'         => (string)input('mnbt_timeout'),
             'mnbt_connect_timeout' => (string)input('mnbt_connect_timeout'),
