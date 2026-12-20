@@ -1,22 +1,31 @@
-<?php /** 首页 */
+<?php /** 首页（阿里云风格） */
 $siteName = $__site['site_name'] ?? '晴云';
 ?>
 
-<section class="hero">
-    <div class="wrap hero-inner">
-        <div class="hero-text">
-            <div class="hero-badge">IPv6 线路 · 支付后自动交付</div>
-            <h1><?= e($siteName) ?><br><span>IPv6 宝塔面板主机</span></h1>
-            <p class="hero-sub">
-                下单支付完成后，系统从库存中分配面板登录地址、账号与密码，<br>
-                在订单详情页直接展示，无需提交工单等待人工开通。
+<div class="home-page">
+
+<section class="home-hero">
+    <div class="home-hero-bg" aria-hidden="true"></div>
+    <div class="wrap home-hero-inner">
+        <div class="home-hero-content">
+            <span class="home-eyebrow"><i></i>IPv6 线路 · 支付后自动交付</span>
+            <h1 class="home-title">
+                <span class="grad">QingCloud</span>
+                <span class="cn">晴云主机</span>
+            </h1>
+            <p class="home-desc">
+                下单支付完成后，系统自动从库存分配面板登录地址、账号与密码，
+                在订单详情页即时展示，无需提交工单等待人工开通。
             </p>
-            <div class="hero-actions">
-                <a class="btn btn-primary btn-lg" href="<?= url('product/list') ?>">查看在售套餐</a>
-                <a class="btn btn-outline btn-lg" href="#products">套餐与价格</a>
+            <div class="home-hero-actions">
+                <a class="home-btn home-btn-primary" href="<?= url('product/list') ?>">
+                    <span>立即选购</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18L18 6"/><path d="M9 6h9v9"/></svg>
+                </a>
+                <a class="home-btn home-btn-ghost" href="#products">查看套餐价格</a>
             </div>
 
-            <div class="hero-stats">
+            <div class="home-stats">
                 <div><strong><?= number_format($stats['products']) ?></strong><span>在售套餐</span></div>
                 <div><strong><?= number_format($stats['stock']) ?></strong><span>可用库存</span></div>
                 <div><strong><?= number_format($stats['orders']) ?></strong><span>累计订单</span></div>
@@ -24,67 +33,80 @@ $siteName = $__site['site_name'] ?? '晴云';
             </div>
         </div>
 
-        <aside class="hero-spec">
-            <div class="spec-head"><span class="spec-led"></span>交付内容</div>
-            <dl class="spec-list">
-                <div>
-                    <dt>面板登录链接</dt>
-                    <dd class="is-key">http://[IPv6]:8888/xxxx</dd>
+        <div class="home-hero-art" aria-hidden="true">
+            <span class="ha-orbit ha-orbit-1"></span>
+            <span class="ha-orbit ha-orbit-2"></span>
+            <div class="ha-panel">
+                <div class="ha-panel-head">
+                    <span class="ha-dot"></span>
+                    订单已交付
+                    <em>自动分配</em>
                 </div>
-                <div>
-                    <dt>面板账号</dt>
-                    <dd>库存中随机分配</dd>
-                </div>
-                <div>
-                    <dt>面板密码</dt>
-                    <dd>库存中随机分配</dd>
-                </div>
-                <div>
-                    <dt>交付时间</dt>
-                    <dd>支付成功后即时</dd>
-                </div>
-                <div>
-                    <dt>查看位置</dt>
-                    <dd>我的订单 → 订单详情</dd>
-                </div>
-            </dl>
-            <div class="spec-foot">面板信息支持逐项复制或一键复制全部</div>
-        </aside>
+                <div class="ha-row"><span>面板地址</span><b>http://[IPv6]:8888/…</b></div>
+                <div class="ha-row"><span>面板账号</span><b>admin_****</b></div>
+                <div class="ha-row"><span>面板密码</span><b>••••••••••</b></div>
+                <div class="ha-progress"><i></i></div>
+                <div class="ha-panel-foot">支付成功 · 库存分配 · 0 秒等待</div>
+            </div>
+            <div class="ha-float ha-float-a">
+                <svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg>
+                支付成功
+            </div>
+            <div class="ha-float ha-float-b">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>
+                IPv6 已就绪
+            </div>
+        </div>
     </div>
 </section>
 
-<section class="features wrap">
-    <div class="feature">
-        <div class="f-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+<section class="home-features">
+    <div class="wrap">
+        <div class="home-feature-grid">
+            <div class="home-feature">
+                <div class="hf-icon hf-icon-1">
+                    <svg viewBox="0 0 36 36"><rect x="5" y="7" width="26" height="22" rx="6" fill="currentColor"/><path d="M11 14h14M11 19h10M11 24h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="26" cy="24" r="3.4" fill="#fde047"/></svg>
+                </div>
+                <h3>支付后自动交付</h3>
+                <p>库存实时分配，订单详情页立即展示面板信息，支持逐项复制或一键复制全部。</p>
+            </div>
+            <div class="home-feature">
+                <div class="hf-icon hf-icon-2">
+                    <svg viewBox="0 0 36 36"><rect x="4" y="7" width="28" height="22" rx="5" fill="currentColor"/><path d="M7 14h10M7 19h7" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="25" cy="19" r="6" fill="#fff" fill-opacity=".22"/><path d="M25 15v8M21 19h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+                </div>
+                <h3>签到赚积分 · 积分兑余额</h3>
+                <p>每日签到领取 CUS 积分，按比例兑换为本站余额，余额支付更灵活。</p>
+            </div>
+            <div class="home-feature">
+                <div class="hf-icon hf-icon-3">
+                    <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="12" fill="currentColor"/><path d="M6 18h24M18 6c3.4 3.6 3.4 20.4 0 24M18 6c-3.4 3.6-3.4 20.4 0 24" stroke="#fff" stroke-width="1.8" fill="none"/></svg>
+                </div>
+                <h3>IPv6 精品线路</h3>
+                <p>面板与主机均提供 IPv6 地址，下单前请确认本地网络环境已支持 IPv6 访问。</p>
+            </div>
+            <div class="home-feature">
+                <div class="hf-icon hf-icon-4">
+                    <svg viewBox="0 0 36 36"><rect x="6" y="6" width="24" height="7" rx="2.5" fill="currentColor"/><rect x="6" y="15" width="24" height="7" rx="2.5" fill="currentColor" fill-opacity=".82"/><rect x="6" y="24" width="24" height="7" rx="2.5" fill="currentColor" fill-opacity=".64"/><circle cx="10.5" cy="9.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="18.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="27.5" r="1.3" fill="#fff"/><path d="M15 9.5h10M15 18.5h10M15 27.5h10" stroke="#fff" stroke-opacity=".8" stroke-width="1.5" stroke-linecap="round"/></svg>
+                </div>
+                <h3>宝塔面板 · 开箱即用</h3>
+                <p>预装宝塔 Linux 面板，网站、数据库、FTP 与 SSL 证书均可自助管理。</p>
+            </div>
         </div>
-        <h3>自动交付</h3>
-        <p>支付回调成功后立即从库存分配面板信息，订单详情页可查看、可复制。</p>
-    </div>
-    <div class="feature">
-        <div class="f-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-        </div>
-        <h3>支付通道</h3>
-        <p>每日签到领取 CUS 积分，兑换为本站余额后即可下单，支付成功自动发货。</p>
-    </div>
-    <div class="feature">
-        <div class="f-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>
-        </div>
-        <h3>IPv6 线路</h3>
-        <p>面板与主机均提供 IPv6 地址，下单前请确认本地网络已支持 IPv6 访问。</p>
-    </div>
-    <div class="feature">
-        <div class="f-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
-        </div>
-        <h3>面板环境</h3>
-        <p>预装宝塔 Linux 面板，可自行管理网站、数据库、FTP 与 SSL 证书。</p>
     </div>
 </section>
 
-<section class="products-section wrap" id="products">
+<section class="wrap home-products" id="products">
+    <div class="home-section-head">
+        <div>
+            <span class="home-eyebrow"><i></i>产品与定价</span>
+            <h2>在售套餐</h2>
+            <p>价格与库存实时同步，库存耗尽的套餐无法下单</p>
+        </div>
+        <a class="home-more" href="<?= url('product/list') ?>">查看全部商品
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+    </div>
+
     <?php if (!empty($categories)): ?>
     <nav class="cat-entry" aria-label="商品分类快捷入口">
         <?php foreach ($categories as $c):
@@ -110,16 +132,11 @@ $siteName = $__site['site_name'] ?? '晴云';
     </nav>
     <?php endif; ?>
 
-    <div class="section-head">
-        <h2>在售套餐</h2>
-        <p>价格与库存实时同步，库存耗尽的套餐无法下单</p>
-    </div>
-
     <?php if (!$products): ?>
         <div class="empty-state">暂无上架商品</div>
     <?php else: ?>
     <div class="product-grid">
-        <?php foreach ($products as $p): 
+        <?php foreach ($products as $p):
             $tags = array_filter(array_map('trim', explode(',', $p['tags'])));
             $available = (int)$p['stock_mode'] === 1 ? $p['stock_count'] : 9999;
         ?>
@@ -174,30 +191,33 @@ $siteName = $__site['site_name'] ?? '晴云';
     <?php endif; ?>
 </section>
 
-<section class="steps-section">
+<section class="home-steps" id="steps">
     <div class="wrap">
-        <div class="section-head">
-            <h2>开通流程</h2>
-            <p>全程自助完成，无需人工介入</p>
+        <div class="home-section-head center">
+            <div>
+                <span class="home-eyebrow"><i></i>开通流程</span>
+                <h2>四步完成开通</h2>
+                <p>全程自助完成，无需人工介入</p>
+            </div>
         </div>
-        <div class="flow">
-            <div class="flow-item">
-                <div class="flow-num">01</div>
+        <div class="home-flow">
+            <div class="home-flow-item">
+                <span class="hf-num">01</span>
                 <h4>选择套餐</h4>
-                <p>在商品列表中确认配置、有效期与库存</p>
+                <p>确认配置、有效期与库存，加入订单</p>
             </div>
-            <div class="flow-item">
-                <div class="flow-num">02</div>
+            <div class="home-flow-item">
+                <span class="hf-num">02</span>
                 <h4>CUS 登录</h4>
-                <p>使用 CUS 账号直接登录，注册 / 登录均在站内完成</p>
+                <p>使用 CUS 账号直接登录，注册登录均在站内完成</p>
             </div>
-            <div class="flow-item">
-                <div class="flow-num">03</div>
+            <div class="home-flow-item">
+                <span class="hf-num">03</span>
                 <h4>完成支付</h4>
                 <p>积分兑换余额后使用余额支付，系统自动发货</p>
             </div>
-            <div class="flow-item">
-                <div class="flow-num">04</div>
+            <div class="home-flow-item">
+                <span class="hf-num">04</span>
                 <h4>获取面板</h4>
                 <p>订单详情页查看并复制面板登录信息</p>
             </div>
@@ -206,10 +226,12 @@ $siteName = $__site['site_name'] ?? '晴云';
 </section>
 
 <?php if (!empty($__site['site_notice'])): ?>
-<section class="notice-section wrap">
-    <div class="notice-box">
+<section class="wrap home-notice">
+    <div class="home-notice-box">
         <h3>购买须知</h3>
         <p><?= nl2br(e($__site['site_notice'])) ?></p>
     </div>
 </section>
 <?php endif; ?>
+
+</div>
