@@ -13,7 +13,7 @@ $pageTitle = $title ?? $siteName;
 <meta name="keywords" content="<?= e($__site['site_keywords'] ?? '') ?>">
 <meta name="description" content="<?= e($__site['site_description'] ?? '') ?>">
 <link rel="icon" type="image/svg+xml" href="<?= asset('assets/img/logo.svg') ?>">
-<link rel="apple-touch-icon" href="<?= asset('assets/img/logo-mark@2x.png') ?>">
+<link rel="apple-touch-icon" href="<?= asset('assets/img/logo.svg') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/app.css') ?>">
 </head>
 <body>
