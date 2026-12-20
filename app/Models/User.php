@@ -43,7 +43,7 @@ class User
      *   2) 没有 cus_uid 但有同邮箱的历史用户 → 绑定 cus_uid（平滑迁移）
      *   3) 全新用户 → 创建，余额从 0 开始
      *
-     * @param array $info CUS /api/user_info.php 或 /api/auth_oauth_userinfo.php 返回的 data
+     * @param array $info CUS /api/auth_login.php 或 /api/user_info.php 返回的 data
      * @return int 本站用户 ID
      * @throws \RuntimeException CUS 返回的数据缺少 uid
      */

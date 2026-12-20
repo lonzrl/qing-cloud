@@ -7,7 +7,6 @@
  * @var bool   $mnbtReady
  * @var bool   $donateReady
  * @var bool   $cusReady
- * @var string $cusCallback
  */
 $tab = (string)($_GET['tab'] ?? 'site');
 $tabs = [
@@ -61,7 +60,7 @@ $csrf = \App\Auth::csrfField();
     <form method="post" action="<?= url('admin/setting/save') ?>" class="form-horizontal">
         <?= $csrf ?><input type="hidden" name="group" value="cus">
         <div class="flash <?= $cusReady ? 'flash-success' : 'flash-warning' ?>" style="margin:0 22px 16px;">
-            <?= $cusReady ? 'CUS 登录已就绪。' : 'CUS 尚未配置完整：请填写站点地址、client_id、client_secret。' ?>
+            <?= $cusReady ? 'CUS 账号直连已就绪（注册 / 登录 / 会话校验）。' : 'CUS 尚未配置：请填写站点地址并开启 CUS 登录。' ?>
             用户注册、登录、找回密码全部由 <a href="https://cus.lonzrl.top" target="_blank" rel="noopener">CUS 统一用户系统</a> 完成。
         </div>
         <div class="form-row"><label>启用 CUS 登录</label><div class="form-control radio-group">
@@ -69,12 +68,9 @@ $csrf = \App\Auth::csrfField();
             <label class="radio"><input type="radio" name="cus_switch" value="0" <?= $s('cus_switch', '1') !== '1' ? 'checked' : '' ?>><span>关闭（关闭后前台无法登录）</span></label>
         </div></div>
         <div class="form-row"><label>CUS 站点地址</label><div class="form-control"><input type="text" name="cus_app_url" value="<?= e($s('cus_app_url', 'https://cus.lonzrl.top')) ?>" placeholder="https://cus.lonzrl.top"><small>不要带结尾斜杠；生产环境务必使用 https://。</small></div></div>
-        <div class="form-row"><label>client_id</label><div class="form-control"><input type="text" name="cus_client_id" value="<?= e($s('cus_client_id')) ?>"><small>在 CUS 后台「OAuth 应用」中创建后获得。</small></div></div>
-        <div class="form-row"><label>client_secret</label><div class="form-control"><input type="text" name="cus_client_secret" value="" placeholder="<?= $s('cus_client_secret') !== '' ? '已设置，留空不修改' : '请输入 client_secret' ?>"><small>留空表示不修改已保存的密钥。</small></div></div>
-        <div class="form-row"><label>授权 scope</label><div class="form-control"><input type="text" name="cus_scope" value="<?= e($s('cus_scope', 'user:read user:email')) ?>"><small>建议：user:read user:email（需要邮箱发信时务必包含 user:email）。</small></div></div>
-        <div class="form-row"><label>回调地址</label><div class="form-control">
-            <input type="text" readonly value="<?= e($cusCallback) ?>" onclick="this.select()">
-            <small>请把该地址完整登记到 CUS 的 OAuth 应用 redirect_uri 白名单（必须完全一致）。</small>
+        <div class="form-row"><label>开放注册</label><div class="form-control radio-group">
+            <label class="radio"><input type="radio" name="cus_register_switch" value="1" <?= $s('cus_register_switch', '1') === '1' ? 'checked' : '' ?>><span>允许前台注册 CUS 账号</span></label>
+            <label class="radio"><input type="radio" name="cus_register_switch" value="0" <?= $s('cus_register_switch', '1') !== '1' ? 'checked' : '' ?>><span>关闭注册（仅允许已有账号登录）</span></label>
         </div></div>
         <div class="form-row"><label>启用积分支付</label><div class="form-control radio-group">
             <label class="radio"><input type="radio" name="cus_points_switch" value="1" <?= $s('cus_points_switch', '1') === '1' ? 'checked' : '' ?>><span>开启（下单可用 CUS 积分付款）</span></label>
@@ -86,7 +82,7 @@ $csrf = \App\Auth::csrfField();
         </div></div>
         <div class="form-row"><label>管理 API Token</label><div class="form-control">
             <input type="text" name="cus_admin_token" value="" placeholder="<?= $s('cus_admin_token') !== '' ? '已设置，留空不修改' : 'cus_xxxxxxxx（CUS 后台 API Token）' ?>">
-            <small>用于服务端扣减用户积分，需包含 <b>points:write</b>（建议同时包含 user:read、points:read）。与登录用的 client_secret 不同。</small>
+            <small>仅用于服务端扣减积分，需包含 <b>points:write</b>，不会暴露给前端。</small>
         </div></div>
         <div class="form-actions">
             <button class="btn btn-primary" type="submit">保存设置</button>

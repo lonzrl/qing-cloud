@@ -38,8 +38,6 @@ if ($step === '2' && $allOk) {
     $siteName  = trim($_POST['site_name'] ?? '晴云');
 
     $cusAppUrl = rtrim(trim($_POST['cus_app_url'] ?? 'https://cus.lonzrl.top'), '/');
-    $cusClientId = trim($_POST['cus_client_id'] ?? '');
-    $cusSecret   = trim($_POST['cus_client_secret'] ?? '');
     $cusAdminToken = trim($_POST['cus_admin_token'] ?? '');
     $pointsRatio   = trim($_POST['cus_points_per_yuan'] ?? '100');
     if (!is_numeric($pointsRatio) || (float)$pointsRatio <= 0) {
@@ -78,10 +76,6 @@ if ($step === '2' && $allOk) {
             $stmt = $pdo->prepare('INSERT INTO ly_settings (`k`,`v`) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)');
             $stmt->execute(['site_name', $siteName]);
             $stmt->execute(['cus_app_url', $cusAppUrl !== '' ? $cusAppUrl : 'https://cus.lonzrl.top']);
-            $stmt->execute(['cus_client_id', $cusClientId]);
-            if ($cusSecret !== '') {
-                $stmt->execute(['cus_client_secret', $cusSecret]);
-            }
             if ($cusAdminToken !== '') {
                 $stmt->execute(['cus_admin_token', $cusAdminToken]);
             }
@@ -104,7 +98,7 @@ if ($step === '2' && $allOk) {
                 . "    'timezone'  => 'Asia/Shanghai',\n"
                 . "]);\n\n"
                 . "define('LY_TIMEZONE', 'Asia/Shanghai');\n"
-                . "define('LY_VERSION', '2.1.0');\n";
+                . "define('LY_VERSION', '2.2.0');\n";
 
             if (file_put_contents($configFile, $tpl) === false) {
                 throw new RuntimeException('无法写入 config/config.php，请检查目录权限');
@@ -231,17 +225,6 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
 
             <div class="grid2">
                 <div>
-                    <label>CUS client_id（可稍后填写）</label>
-                    <input name="cus_client_id" value="<?= h($_POST['cus_client_id'] ?? '') ?>" placeholder="在 CUS 后台创建 OAuth 应用后获得">
-                </div>
-                <div>
-                    <label>CUS client_secret（可稍后填写）</label>
-                    <input name="cus_client_secret" type="password" value="" placeholder="留空可稍后在后台填写">
-                </div>
-            </div>
-
-            <div class="grid2">
-                <div>
                     <label>CUS 管理 API Token（积分支付，可稍后填写）</label>
                     <input name="cus_admin_token" value="" placeholder="cus_xxxxxxxx（需 points:write 权限）">
                 </div>
@@ -251,9 +234,9 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
                 </div>
             </div>
             <div class="tip">
-                安装完成后请到 <b>CUS 后台 → OAuth 应用</b> 登记回调地址：
-                <code>/index.php?r=auth/callback</code>；再到 <b>CUS 后台 → API Token</b> 创建带
-                <code>points:write</code> 的 Token 用于积分支付。完整回调地址可在后台「系统设置 → CUS 用户系统」复制。
+                登录 / 注册直接调用 CUS 的 <code>auth_login</code> / <code>auth_register</code>，
+                无需 OAuth 应用与 client_secret；开启图形验证码时会自动显示验证码。
+                积分支付只需在 <b>CUS 后台 → API Token</b> 创建带 <code>points:write</code> 的 Token。
             </div>
 
             <button type="submit">开始安装</button>

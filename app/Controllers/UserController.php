@@ -77,7 +77,7 @@ class UserController extends BaseController
                 }
             }
         } else {
-            $profileError = 'CUS 登录授权已过期，请退出登录后重新授权，才能修改头像与昵称。';
+            $profileError = 'CUS 登录已过期，请重新登录后才能修改头像与昵称。';
         }
 
         $this->view('user/balance', [
@@ -115,7 +115,7 @@ class UserController extends BaseController
 
         $token = Auth::cusToken();
         if ($token === '') {
-            flash_set('danger', 'CUS 登录授权已过期，请退出登录后重新授权');
+            flash_set('danger', 'CUS 登录已过期，请重新登录');
             redirect(url('user/balance'));
         }
 
@@ -140,7 +140,7 @@ class UserController extends BaseController
 
         $token = Auth::cusToken();
         if ($token === '') {
-            flash_set('danger', 'CUS 登录授权已过期，请退出登录后重新授权');
+            flash_set('danger', 'CUS 登录已过期，请重新登录');
             redirect(url('user/balance'));
         }
 

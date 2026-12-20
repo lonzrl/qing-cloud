@@ -61,7 +61,7 @@ class Auth
 
     // ---------------- CUS 授权令牌 ----------------
 
-    /** 当前会话保存的 CUS OAuth access_token（用于改资料 / 查积分） */
+    /** 当前会话保存的 CUS session_token（用于改资料 / 查积分） */
     public static function cusToken(): string
     {
         $exp = (int)($_SESSION['_cus_token_exp'] ?? 0);

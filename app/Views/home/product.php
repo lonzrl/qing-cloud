@@ -221,7 +221,7 @@ $pointsEstimate = \App\Cus\CusClient::pointsForAmount((string)$product['price'])
                 <?php else: ?>
                     <a class="btn btn-primary btn-block btn-lg" href="<?= url('auth/login') ?>">登录后购买</a>
                     <p class="cd-note" style="margin-top:10px;text-align:center;">
-                        没有账号？登录时将自动跳转 CUS 通行证完成注册与授权。
+                        没有账号？可先用 CUS 账号登录，或注册新的 CUS 通行证。
                     </p>
                 <?php endif; ?>
             </form>

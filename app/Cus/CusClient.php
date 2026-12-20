@@ -7,18 +7,21 @@ use App\Models\Setting;
 /**
  * CUS 统一用户系统客户端（LZR Unified ID System v1.x）
  *
- * 负责三类能力：
- *   1. OAuth2 授权码登录（用户身份）
- *   2. 用户资料读写（昵称 / 头像，需要 user:write）
- *   3. 积分查询与扣减（扣减使用管理 API Token，需 points:write）
+ * 账号直连模式（不使用 OAuth2）：
+ *   1. auth_register / auth_login 注册登录，拿到 session_token
+ *   2. 之后所有用户接口走 Authorization: Bearer <session_token>
+ *   3. session_verify 校验会话，user_info 读取资料
+ *   4. 积分扣减使用管理 API Token（points:write）
  *
  * 文档：https://cus.lonzrl.top/docs/02-api.md
  */
 class CusClient
 {
-    private const DEFAULT_BASE  = 'https://cus.lonzrl.top';
-    private const DEFAULT_SCOPE = 'user:read user:email user:write points:read';
-    private const TIMEOUT       = 8;
+    private const DEFAULT_BASE = 'https://cus.lonzrl.top';
+    private const TIMEOUT      = 8;
+
+    /** 元信息缓存（同请求内只查一次） */
+    private static ?array $metaCache = null;
 
     /** 读取配置（后台「系统设置 → CUS 用户系统」） */
     public static function config(): array
@@ -26,20 +29,23 @@ class CusClient
         return [
             'enabled'         => (string)Setting::get('cus_switch', '1') === '1',
             'base'            => rtrim(trim((string)Setting::get('cus_app_url', self::DEFAULT_BASE)), '/'),
-            'client_id'       => trim((string)Setting::get('cus_client_id', '')),
-            'client_secret'   => trim((string)Setting::get('cus_client_secret', '')),
-            'scope'           => trim((string)Setting::get('cus_scope', self::DEFAULT_SCOPE)) ?: self::DEFAULT_SCOPE,
+            'register_enabled' => (string)Setting::get('cus_register_switch', '1') === '1',
             'admin_token'     => trim((string)Setting::get('cus_admin_token', '')),
             'points_enabled'  => (string)Setting::get('cus_points_switch', '1') === '1',
             'points_per_yuan' => self::normalizeRatio((string)Setting::get('cus_points_per_yuan', '100')),
         ];
     }
 
-    /** 登录配置是否完整 */
+    /** 账号直连是否可用（只需启用 + 站点地址） */
     public static function configured(): bool
     {
         $c = self::config();
-        return $c['enabled'] && $c['base'] !== '' && $c['client_id'] !== '' && $c['client_secret'] !== '';
+        return $c['enabled'] && $c['base'] !== '';
+    }
+
+    public static function registerEnabled(): bool
+    {
+        return self::config()['register_enabled'];
     }
 
     /** 积分支付是否启用 */
@@ -76,72 +82,143 @@ class CusClient
         return max(1, (int)ceil((float)$points));
     }
 
-    /** 回调地址（必须与 CUS 后台登记的 redirect_uri 完全一致） */
-    public static function redirectUri(): string
+    /** CUS 站点元信息（含 captcha_enabled） */
+    public static function meta(): array
     {
-        return base_url('index.php?r=auth/callback');
+        if (self::$metaCache !== null) {
+            return self::$metaCache;
+        }
+        try {
+            $res = self::get('/api/meta.php');
+            self::$metaCache = (array)($res['data'] ?? []);
+        } catch (\Throwable $e) {
+            self::$metaCache = [];
+        }
+        return self::$metaCache;
     }
 
-    /** 生成授权跳转地址 */
-    public static function authorizeUrl(string $state): string
+    /** 是否开启图形验证码（meta 拉取失败时按开启处理，避免漏传导致 2005） */
+    public static function captchaEnabled(): bool
     {
-        $c = self::config();
-        $query = http_build_query([
-            'response_type' => 'code',
-            'client_id'     => $c['client_id'],
-            'redirect_uri'  => self::redirectUri(),
-            'scope'         => $c['scope'],
-            'state'         => $state,
-        ]);
-        return $c['base'] . '/oauth/authorize.php?' . $query;
+        $meta = self::meta();
+        if (!array_key_exists('captcha_enabled', $meta)) {
+            return true;
+        }
+        return !empty($meta['captcha_enabled']);
     }
 
     /**
-     * 用授权码换取 access_token
-     * @return array{access_token:string,expires_in:int,scope:string}
+     * 获取图形验证码
+     * @return array{id:string,image:string,expires_in:int}
      */
-    public static function exchangeCode(string $code): array
+    public static function captcha(): array
     {
-        $c = self::config();
-        $res = self::post('/api/auth_oauth_token.php', [
-            'grant_type'    => 'authorization_code',
-            'code'          => $code,
-            'redirect_uri'  => self::redirectUri(),
-            'client_id'     => $c['client_id'],
-            'client_secret' => $c['client_secret'],
-        ]);
-        $data  = (array)($res['data'] ?? []);
-        $token = (string)($data['access_token'] ?? '');
-        if ($token === '') {
-            throw new CusException('CUS 未返回 access_token');
+        $res = self::get('/api/captcha.php');
+        $d   = (array)($res['data'] ?? []);
+        if (empty($d['id']) || empty($d['image'])) {
+            throw new CusException('验证码获取失败');
         }
         return [
-            'access_token' => $token,
-            'expires_in'   => (int)($data['expires_in'] ?? 2592000),
-            'scope'        => (string)($data['scope'] ?? ''),
+            'id'         => (string)$d['id'],
+            'image'      => (string)$d['image'],
+            'expires_in' => (int)($d['expires_in'] ?? 300),
         ];
     }
 
     /**
+     * 注册 CUS 账号
+     *
+     * @return array{msg:string,need_verify:bool,user:array}
+     */
+    public static function register(string $email, string $password, string $nickname, string $captchaId = '', string $captcha = ''): array
+    {
+        $body = [
+            'email'    => $email,
+            'password' => $password,
+            'nickname' => $nickname,
+        ];
+        if ($captchaId !== '' && $captcha !== '') {
+            $body['captcha_id'] = $captchaId;
+            $body['captcha']    = $captcha;
+        }
+        $res  = self::post('/api/auth_register.php', $body);
+        $data = (array)($res['data'] ?? []);
+        return [
+            'msg'         => (string)($res['msg'] ?? '注册成功'),
+            'need_verify' => (bool)($data['need_verify'] ?? true),
+            'user'        => (array)($data['user'] ?? []),
+        ];
+    }
+
+    /**
+     * 账号密码登录，返回 session_token
+     *
+     * @return array{token:string,expires_in:int,user:array}
+     */
+    public static function login(string $account, string $password, string $captchaId = '', string $captcha = ''): array
+    {
+        $body = [
+            'account'  => $account,
+            'password' => $password,
+        ];
+        if ($captchaId !== '' && $captcha !== '') {
+            $body['captcha_id'] = $captchaId;
+            $body['captcha']    = $captcha;
+        }
+        $res  = self::post('/api/auth_login.php', $body);
+        $data = (array)($res['data'] ?? []);
+        $token = (string)($data['token'] ?? '');
+        if ($token === '') {
+            throw new CusException('CUS 未返回 session_token');
+        }
+        return [
+            'token'      => $token,
+            'expires_in' => (int)($data['expires_in'] ?? 2592000),
+            'user'       => (array)($data['user'] ?? []),
+        ];
+    }
+
+    /** 校验会话（无效返回 null，不抛异常） */
+    public static function verifySession(string $token): ?array
+    {
+        if ($token === '') {
+            return null;
+        }
+        try {
+            $res = self::get('/api/session_verify.php', [], $token);
+            if (($res['code'] ?? -1) === 0 && !empty($res['data']['valid'])) {
+                return (array)($res['data']['user'] ?? []);
+            }
+        } catch (\Throwable $e) {
+            // 网络异常时按无效处理，由调用方决定是否重新登录
+        }
+        return null;
+    }
+
+    /** 退出 CUS 会话（尽力而为） */
+    public static function logout(string $token): void
+    {
+        if ($token === '') {
+            return;
+        }
+        try {
+            self::post('/api/auth_logout.php', [], $token);
+        } catch (\Throwable $e) {
+            // 以本地会话销毁为准
+        }
+    }
+
+    /**
      * 获取 CUS 用户资料
-     * 优先 /api/user_info.php，失败回退 OAuth userinfo
+     * 使用 session_token 调用 /api/user_info.php
      */
     public static function userInfo(string $accessToken): array
     {
-        try {
-            $res = self::get('/api/user_info.php', [], $accessToken);
-            if (!empty($res['data']['uid'])) {
-                return $res['data'];
-            }
-        } catch (\Throwable $e) {
-            // 回退到 OAuth userinfo
-        }
-
-        $res = self::get('/api/auth_oauth_userinfo.php', [], $accessToken);
+        $res = self::get('/api/user_info.php', [], $accessToken);
         return (array)($res['data'] ?? []);
     }
 
-    /** 查询积分余额（OAuth points:read） */
+    /** 查询积分余额（session_token） */
     public static function readPoints(string $accessToken): int
     {
         if ($accessToken === '') {
@@ -151,7 +228,7 @@ class CusClient
         return (int)($res['data']['points'] ?? 0);
     }
 
-    /** 修改昵称（OAuth user:write） */
+    /** 修改昵称（session_token） */
     public static function updateNickname(string $accessToken, string $nickname): array
     {
         $res = self::request('POST', self::config()['base'] . '/api/user_update.php', [
@@ -161,7 +238,7 @@ class CusClient
     }
 
     /**
-     * 上传头像（OAuth user:write）
+     * 上传头像（session_token）
      * @return array{avatar_url:string,avatar_hash:string,expires_in:int}
      */
     public static function uploadAvatar(string $accessToken, string $filePath, string $fileName, string $mime): array
@@ -229,24 +306,6 @@ class CusClient
         }
         $res = self::post('/api/admin_user_points.php', $body, $c['admin_token']);
         return (array)($res['data'] ?? []);
-    }
-
-    /** 撤销 OAuth Token（尽力而为） */
-    public static function revoke(string $token): void
-    {
-        if ($token === '') {
-            return;
-        }
-        $c = self::config();
-        try {
-            self::post('/api/auth_oauth_revoke.php', [
-                'token'         => $token,
-                'client_id'     => $c['client_id'],
-                'client_secret' => $c['client_secret'],
-            ]);
-        } catch (\Throwable $e) {
-            // 忽略：以本地会话销毁为准
-        }
     }
 
     /**

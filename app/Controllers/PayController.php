@@ -50,7 +50,7 @@ class PayController extends BaseController
 
         $token = Auth::cusToken();
         if ($token === '') {
-            flash_set('danger', 'CUS 登录授权已过期，请退出登录后重新授权再支付');
+            flash_set('danger', 'CUS 登录已过期，请重新登录后再支付');
             redirect(url('order/pay', ['id' => $id]));
         }
 

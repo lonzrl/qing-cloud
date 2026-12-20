@@ -18,7 +18,7 @@ class Router
         'product'       => ['show' => 'HomeController@show', 'list' => 'HomeController@listing'],
         'auth'          => [
             'login'    => 'AuthController@login',
-            'callback' => 'AuthController@callback',
+            'register' => 'AuthController@register',
             'logout'   => 'AuthController@logout',
         ],
         'order'         => [

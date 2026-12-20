@@ -189,7 +189,7 @@ $siteName = $__site['site_name'] ?? '晴云';
             <div class="flow-item">
                 <div class="flow-num">02</div>
                 <h4>CUS 登录</h4>
-                <p>使用 CUS 统一账号授权登录，无需注册密码</p>
+                <p>使用 CUS 账号直接登录，注册 / 登录均在站内完成</p>
             </div>
             <div class="flow-item">
                 <div class="flow-num">03</div>

@@ -19,7 +19,7 @@ class SettingController extends BaseController
         'donate_desc',
         'smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_encryption',
         'smtp_username', 'smtp_password', 'smtp_from_email', 'smtp_from_name', 'smtp_timeout',
-        'cus_switch', 'cus_app_url', 'cus_client_id', 'cus_client_secret', 'cus_scope',
+        'cus_switch', 'cus_app_url', 'cus_register_switch',
         'cus_admin_token', 'cus_points_switch', 'cus_points_per_yuan',
         'checkin_enabled', 'checkin_reward',
         'mnbt_switch', 'mnbt_api_url', 'mnbt_bh', 'mnbt_key', 'mnbt_keye', 'mnbt_vs',
@@ -30,7 +30,7 @@ class SettingController extends BaseController
      *  未提交时补 0，避免越界改写其它页签的配置。 */
     private const GROUP_SWITCHES = [
         'mail'    => ['smtp_enabled'],
-        'cus'     => ['cus_switch', 'cus_points_switch'],
+        'cus'     => ['cus_switch', 'cus_register_switch', 'cus_points_switch'],
         'checkin' => ['checkin_enabled'],
         'mnbt'    => ['mnbt_switch'],
         'donate'  => ['donate_enabled'],
@@ -40,7 +40,7 @@ class SettingController extends BaseController
     private const SECRET_FIELDS = [
         'mail' => ['smtp_password'],
         'mnbt' => ['mnbt_key', 'mnbt_keye'],
-        'cus'  => ['cus_client_secret', 'cus_admin_token'],
+        'cus'  => ['cus_admin_token'],
     ];
 
     public function index(): void
@@ -54,7 +54,6 @@ class SettingController extends BaseController
             'donateReady'   => Setting::donateReady(),
             'cusReady'      => \App\Cus\CusClient::configured(),
             'pointsReady'   => \App\Cus\CusClient::pointsReady(),
-            'cusCallback'   => \App\Cus\CusClient::redirectUri(),
             'title'         => '系统设置',
         ]);
     }
@@ -165,12 +164,6 @@ class SettingController extends BaseController
             }
             $data['cus_app_url'] = rtrim($u, '/');
         }
-        if (isset($data['cus_scope'])) {
-            $data['cus_scope'] = trim(preg_replace('/\s+/', ' ', (string)$data['cus_scope']));
-        }
-        if (isset($data['cus_client_id'])) {
-            $data['cus_client_id'] = trim((string)$data['cus_client_id']);
-        }
         if (isset($data['cus_admin_token'])) {
             $data['cus_admin_token'] = trim((string)$data['cus_admin_token']);
         }
@@ -180,6 +173,12 @@ class SettingController extends BaseController
                 ? rtrim(rtrim(number_format((float)$ratio, 2, '.', ''), '0'), '.')
                 : '100';
         }
+        if ($group === 'cus' && isset($data['cus_switch']) && $data['cus_switch'] === '1') {
+            $base = trim((string)($data['cus_app_url'] ?? Setting::get('cus_app_url', '')));
+            if ($base === '') {
+                flash_set('warning', 'CUS 登录已开启，但站点地址为空，前台将无法登录。');
+            }
+        }
         if ($group === 'cus' && isset($data['cus_points_switch']) && $data['cus_points_switch'] === '1') {
             $token = $data['cus_admin_token'] ?? (string)Setting::get('cus_admin_token', '');
             if (trim($token) === '') {
@@ -187,15 +186,6 @@ class SettingController extends BaseController
                     . '请到 CUS 后台「API Token」页创建带 points:write 权限的 Token。');
             }
         }
-        if ($group === 'cus' && isset($data['cus_switch']) && $data['cus_switch'] === '1') {
-            $cid = $data['cus_client_id'] ?? (string)Setting::get('cus_client_id', '');
-            $sec = $data['cus_client_secret'] ?? (string)Setting::get('cus_client_secret', '');
-            if (trim($cid) === '' || trim($sec) === '') {
-                flash_set('warning', 'CUS 登录已开启，但 client_id / client_secret 尚未填写完整，'
-                    . '前台将无法发起登录。请到 CUS 后台创建 OAuth 应用并填写回调地址：' . \App\Cus\CusClient::redirectUri());
-            }
-        }
-
         // ---------- 签到字段规范化 ----------
         if (isset($data['checkin_reward'])) {
             $r = \App\Models\BalanceLog::normalize($data['checkin_reward']);
@@ -436,7 +426,7 @@ class SettingController extends BaseController
         $this->requirePost();
 
         if (!\App\Cus\CusClient::configured()) {
-            $this->jsonError('请先完整填写 CUS 站点地址、client_id、client_secret 并开启 CUS 登录');
+            $this->jsonError('请先填写 CUS 站点地址并开启 CUS 登录');
         }
 
         try {
