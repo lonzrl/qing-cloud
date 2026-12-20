@@ -226,7 +226,7 @@ a.btn{display:block;text-align:center;margin-top:24px;padding:13px;background:li
             <div class="grid2">
                 <div>
                     <label>CUS 管理 API Token（积分支付，可稍后填写）</label>
-                    <input name="cus_admin_token" value="" placeholder="cus_xxxxxxxx（需 points:write 权限）">
+                    <input name="cus_admin_token" type="password" value="" autocomplete="new-password" spellcheck="false" placeholder="cus_xxxxxxxx（需 points:write 权限）">
                 </div>
                 <div>
                     <label>积分兑换比例（1 元 = ? 积分）</label>
