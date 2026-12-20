@@ -181,7 +181,11 @@ $pageTitle = $title ?? $siteName;
         <div class="wrap">
             <span>© <?= date('Y') ?> <?= e($siteName) ?> · 保留所有权利 · 作者 <b>lonzrl</b></span>
             <?php if (!empty($__site['site_icp'])): ?>
-                <span><?= e($__site['site_icp']) ?></span>
+                <span><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener"><?= e($__site['site_icp']) ?></a></span>
+            <?php endif; ?>
+            <?php if (!empty($__site['site_police'])): ?>
+                <?php $policeCode = preg_replace('/\D+/', '', (string)$__site['site_police']); ?>
+                <span><a href="https://beian.mps.gov.cn/<?= $policeCode !== '' ? '#/query/webSearch?code=' . e($policeCode) : '' ?>" target="_blank" rel="noopener"><?= e($__site['site_police']) ?></a></span>
             <?php endif; ?>
         </div>
     </div>

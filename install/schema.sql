@@ -326,6 +326,7 @@ INSERT INTO `ly_settings` (`k`,`v`) VALUES
 ('site_keywords',    '晴云,MNBT主机,宝塔面板,主机分销,云服务器'),
 ('site_description', '晴云 - 基于 MNBT 上游主机分销的 IDC 购买系统，CUS 统一账号登录，支付后自动开通面板。'),
 ('site_icp',         ''),
+('site_police',      ''),
 ('site_contact_qq',  ''),
 ('site_contact_tg',  ''),
 ('site_notice',      '本站商品均为 IPv6 宝塔面板主机，下单支付成功后系统自动分配面板登录信息。'),

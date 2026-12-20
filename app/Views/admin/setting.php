@@ -41,7 +41,8 @@ $csrf = \App\Auth::csrfField();
         <div class="form-row"><label>副标题</label><div class="form-control"><input type="text" name="site_subtitle" value="<?= e($s('site_subtitle')) ?>"></div></div>
         <div class="form-row"><label>关键词</label><div class="form-control"><input type="text" name="site_keywords" value="<?= e($s('site_keywords')) ?>"></div></div>
         <div class="form-row"><label>站点描述</label><div class="form-control"><textarea name="site_description" rows="3"><?= e($s('site_description')) ?></textarea></div></div>
-        <div class="form-row"><label>ICP 备案号</label><div class="form-control"><input type="text" name="site_icp" value="<?= e($s('site_icp')) ?>"></div></div>
+        <div class="form-row"><label>ICP 备案号</label><div class="form-control"><input type="text" name="site_icp" value="<?= e($s('site_icp')) ?>" placeholder="如：京ICP备2026000000号"><small>选填，填写后显示在页脚并链接到工信部备案系统。</small></div></div>
+        <div class="form-row"><label>公安联网备案号</label><div class="form-control"><input type="text" name="site_police" value="<?= e($s('site_police')) ?>" placeholder="如：京公网安备 11010502030123号"><small>选填，填写后显示在页脚并链接到全国互联网安全管理服务平台。</small></div></div>
         <div class="form-row"><label>客服 QQ / Telegram</label><div class="form-control">
             <input type="text" name="site_contact_qq" value="<?= e($s('site_contact_qq')) ?>" placeholder="QQ">
             <input type="text" name="site_contact_tg" value="<?= e($s('site_contact_tg')) ?>" placeholder="Telegram" style="margin-top:8px">

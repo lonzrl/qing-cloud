@@ -13,7 +13,7 @@ class SettingController extends BaseController
 {
     private const ALLOWED_KEYS = [
         'site_name', 'site_subtitle', 'site_keywords', 'site_description',
-        'site_icp', 'site_contact_qq', 'site_contact_tg', 'site_notice', 'site_announce',
+        'site_icp', 'site_police', 'site_contact_qq', 'site_contact_tg', 'site_notice', 'site_announce',
         'order_expire_min',
         'demo_pay_enabled',
         'donate_desc',
