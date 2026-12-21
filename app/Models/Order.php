@@ -387,6 +387,43 @@ class Order
      */
     public static function reopenMnbtDelivery(int $orderId, bool $manual = false): bool
     {
+        // 同一订单串行开通：避免支付回调、计划任务、后台重试并发调用，
+        // 第二次调用拿到上游「主机已存在」后把已成功状态覆盖回待重试。
+        if (!self::acquireMnbtLock($orderId)) {
+            return false;
+        }
+        try {
+            return self::doReopenMnbtDelivery($orderId, $manual);
+        } finally {
+            self::releaseMnbtLock($orderId);
+        }
+    }
+
+    /** 订单级 MySQL 咨询锁（不支持时退化为不锁） */
+    private static function acquireMnbtLock(int $orderId): bool
+    {
+        try {
+            return (int)Database::instance()->value(
+                'SELECT GET_LOCK(?, 0)',
+                ['qy_mnbt_order_' . $orderId]
+            ) === 1;
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+
+    private static function releaseMnbtLock(int $orderId): void
+    {
+        try {
+            Database::instance()->value('SELECT RELEASE_LOCK(?)', ['qy_mnbt_order_' . $orderId]);
+        } catch (\Throwable $e) {
+            // 连接断开时锁会随会话自动释放
+        }
+    }
+
+    /** 实际开通流程（调用方已持有订单咨询锁） */
+    private static function doReopenMnbtDelivery(int $orderId, bool $manual = false): bool
+    {
         $db = Database::instance();
 
         // ---- 1. 幂等守卫（短事务，只做状态读取与占位）----
@@ -480,6 +517,29 @@ class Order
             return true;
         }
 
+        // 上游已存在同名主机：通常是上一次开通成功但本地落库失败，
+        // 或并发调用导致。这里按「已开通」恢复，绝不能继续重试并最终退款。
+        if (self::isMnbtHostExistsError($error)) {
+            if (self::recoverExistingMnbtHost($db, $orderId, $order, $username, $password, $product, $client)) {
+                log_write('mnbt_deliver_recovered', 'MNBT 主机已存在，已恢复为已开通 ' . $order['order_no'], [
+                    'order_id' => $orderId,
+                    'username' => $username,
+                ]);
+                return true;
+            }
+            // 无法自动恢复：停在「开通失败」等待人工处理，不退款
+            $db->update('ly_orders', [
+                'deliver_status' => self::DELIVER_FAILED,
+                'deliver_error'  => mb_substr('上游主机已存在，但本地无法自动恢复：' . $error, 0, 250),
+            ], 'id=? AND deliver_status<>?', [$orderId, self::DELIVER_DONE]);
+            log_write('mnbt_deliver_exists_stuck', 'MNBT 主机已存在但恢复失败 ' . $order['order_no'], [
+                'order_id' => $orderId,
+                'username' => $username,
+                'error'    => $error,
+            ]);
+            return false;
+        }
+
         // 失败：判断是否还有重试机会
         $maxRetry   = Setting::mnbtMaxRetry();          // 额外重试次数
         $maxTries   = $maxRetry + 1;                    // 含首次
@@ -492,10 +552,14 @@ class Order
         }
 
         if ($canRetry) {
-            $db->update('ly_orders', [
+            // 条件更新：若并发调用已把订单标记为已开通，不能覆盖回待重试
+            $affected = $db->update('ly_orders', [
                 'deliver_status' => self::DELIVER_RETRY,
                 'deliver_error'  => mb_substr($error, 0, 250),
-            ], 'id=?', [$orderId]);
+            ], 'id=? AND deliver_status<>?', [$orderId, self::DELIVER_DONE]);
+            if ($affected <= 0) {
+                return false;
+            }
             log_write('mnbt_deliver_retry', 'MNBT 开通失败，已排入重试 ' . $order['order_no'], [
                 'order_id' => $orderId,
                 'tries'    => $tries,
@@ -505,9 +569,84 @@ class Order
             return false;
         }
 
+        // 兜底：本地已有该账号面板记录（说明上游其实开出来了），恢复为已开通，不退款
+        $panel = $db->first(
+            'SELECT id FROM ly_stocks WHERE `mn_username`=? OR `panel_user`=? LIMIT 1',
+            [$username, $username]
+        );
+        if ($panel && self::recoverExistingMnbtHost($db, $orderId, $order, $username, $password, $product, $client)) {
+            log_write('mnbt_deliver_recovered', '本地已存在面板记录，订单恢复为已开通 ' . $order['order_no'], [
+                'order_id' => $orderId,
+                'username' => $username,
+            ]);
+            return true;
+        }
+
         // 重试耗尽 → 退款到余额，避免吞掉买家的钱
         self::refundMnbtFailure($db, $orderId, $order, $error);
         return false;
+    }
+
+    /**
+     * 上游报错是否为「主机已存在」
+     * MNBT 返回 code=100，msg 形如「主机已存在 / 该主机已存在」
+     */
+    private static function isMnbtHostExistsError(string $error): bool
+    {
+        if ($error === '') {
+            return false;
+        }
+        return mb_stripos($error, '已存在') !== false
+            || mb_stripos($error, '已经存在') !== false
+            || mb_stripos($error, '已被使用') !== false
+            || mb_stripos($error, '已被占用') !== false
+            || stripos($error, 'already exists') !== false;
+    }
+
+    /**
+     * 上游主机已存在时的恢复：把订单标记为已开通，而不是重试/退款
+     *
+     * 1. 本地已有该账号的面板记录（并发成功的那次已落库）→ 直接复用密码；
+     * 2. 本地无记录（开通成功但落库失败）→ 调上游重置密码后再落库。
+     */
+    private static function recoverExistingMnbtHost(
+        Database $db,
+        int $orderId,
+        array $order,
+        string $username,
+        string $password,
+        ?array $product,
+        ?\App\Mnbt\MnbtClient $client
+    ): bool {
+        $panel = $db->first(
+            'SELECT * FROM ly_stocks WHERE `mn_username`=? OR `panel_user`=? ORDER BY `id` DESC LIMIT 1',
+            [$username, $username]
+        );
+
+        $pass = $panel ? trim((string)$panel['panel_pass']) : '';
+        if ($panel && $pass !== '') {
+            self::markMnbtDelivered($db, $orderId, $username, $pass, $product, $client, (int)$panel['id']);
+            return true;
+        }
+
+        if ($client === null) {
+            return false;
+        }
+
+        // 本地没有可用密码：让上游把密码重置为本次生成的密码，保证展示的账号密码可用
+        try {
+            $client->resetPassword($username, $password);
+        } catch (\Throwable $e) {
+            log_write('mnbt_existing_reset_fail', 'MNBT 主机已存在，重置密码失败 ' . $order['order_no'], [
+                'order_id' => $orderId,
+                'username' => $username,
+                'error'    => $e->getMessage(),
+            ]);
+            return false;
+        }
+
+        self::markMnbtDelivered($db, $orderId, $username, $password, $product, $client);
+        return true;
     }
 
     /** 开通成功：写面板记录 + 标记订单已发货 */
@@ -517,7 +656,8 @@ class Order
         string $username,
         string $password,
         ?array $product,
-        ?\App\Mnbt\MnbtClient $client = null
+        ?\App\Mnbt\MnbtClient $client = null,
+        ?int $stockId = null
     ): void {
         $now = date('Y-m-d H:i:s');
         $panelUrl = '';
@@ -530,14 +670,17 @@ class Order
             $panelUrl = (string)Setting::get('mnbt_api_url', '');
         }
 
-        $db->transaction(function () use ($db, $orderId, $username, $password, $product, $panelUrl, $now) {
+        $db->transaction(function () use ($db, $orderId, $username, $password, $product, $panelUrl, $now, $stockId) {
             // 再次确认未开通，防并发重复写
             $cur = $db->first('SELECT * FROM ly_orders WHERE id=? FOR UPDATE', [$orderId]);
             if (!$cur || (int)$cur['deliver_status'] === self::DELIVER_DONE) {
                 return;
             }
 
-            $stockId = (int)$cur['stock_id'];
+            $stockId = (int)$stockId;
+            if ($stockId <= 0) {
+                $stockId = (int)$cur['stock_id'];
+            }
             if ($stockId <= 0) {
                 $stockId = $db->insert('ly_stocks', [
                     'product_id'  => (int)$cur['product_id'],
